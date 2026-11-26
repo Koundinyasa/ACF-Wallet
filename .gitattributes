@@ -1,0 +1,6 @@
+# Normalize line endings so diffs stay clean across macOS, Linux and Windows.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary

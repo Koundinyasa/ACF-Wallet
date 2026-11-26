@@ -1,0 +1,35 @@
+{
+  "name": "acf-wallet",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --filter=@acf/extension",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:integration": "pnpm --filter @acf/core test:integration",
+    "test:e2e": "pnpm --filter @acf/extension test:e2e",
+    "cli": "pnpm --filter @acf/cli start --",
+    "dapp": "pnpm --filter @acf/test-dapp start"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.0",
+    "typescript": "^5.6.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "spawn-sync",
+      "keccak",
+      "secp256k1",
+      "bufferutil",
+      "utf-8-validate"
+    ],
+    "overrides": {
+      "vite": "^7.1.0"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "@acf/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ACF Wallet Chrome extension (Manifest V3). Logic lives in @acf/core; this app is the shell.",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "build:debug": "VITE_ACF_DEBUG=1 wxt build",
+    "zip": "wxt zip",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "test:e2e": "wxt build && playwright test",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "@acf/core": "workspace:*",
+    "ethers": "^6.13.4",
+    "qrcode-generator": "1.4.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/chrome": "^0.0.287",
+    "@types/node": "^22.9.0",
+    "typescript": "^5.6.3",
+    "wxt": "^0.20.0"
+  }
+}

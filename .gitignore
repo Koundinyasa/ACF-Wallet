@@ -1,0 +1,45 @@
+# Dependencies
+node_modules/
+
+# Build output
+.output/
+.wxt/
+dist/
+*.zip
+
+# Tooling caches
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# Test output
+test-results/
+playwright-report/
+apps/extension/e2e/.user-data/
+packages/core/cache/
+packages/core/test/helpers/artifacts/
+packages/core/test/helpers/cache/
+
+# Secrets and local state: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.acf-cli-state.json
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local AI assistant settings
+.claude/

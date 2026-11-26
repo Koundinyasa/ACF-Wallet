@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ACF Test dApp</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; color: #16181d; }
+    h1 { font-size: 22px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
+    button { padding: 9px; border-radius: 8px; border: 1px solid #4f46e5; background: #4f46e5; color: #fff; font-weight: 600; cursor: pointer; }
+    button.alt { background: #fff; color: #4f46e5; }
+    #wallets span { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 99px; background: #eef0ff; }
+    pre { background: #f5f6f8; padding: 12px; border-radius: 8px; min-height: 160px; white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h1>ACF Test dApp</h1>
+  <p>Wallets found (EIP-6963): <span id="wallets">none yet</span></p>
+  <p>Using: <b id="using">-</b> · Account: <b id="account">-</b> · Chain: <b id="chain">-</b></p>
+
+  <div class="grid">
+    <button id="connect">Connect</button>
+    <button id="accounts" class="alt">eth_accounts</button>
+    <button id="chainId" class="alt">eth_chainId</button>
+    <button id="sign">personal_sign</button>
+    <button id="typed">signTypedData_v4</button>
+    <button id="send">Send 0.0001 to self</button>
+    <button id="sepolia" class="alt">Switch to Sepolia</button>
+    <button id="local" class="alt">Switch to Localhost</button>
+    <button id="badsign" class="alt">eth_sign (should fail)</button>
+  </div>
+  <pre id="log"></pre>
+
+<script>
+  const log = (label, v) => {
+    const el = document.getElementById("log");
+    el.textContent = `${new Date().toLocaleTimeString()}  ${label}: ${typeof v === "string" ? v : JSON.stringify(v)}\n` + el.textContent;
+  };
+  const providers = [];
+  let provider = null;
+  let account = null;
+
+  window.addEventListener("eip6963:announceProvider", (e) => {
+    const { info, provider: p } = e.detail;
+    if (providers.some((x) => x.info.uuid === info.uuid)) return;
+    providers.push({ info, provider: p });
+    document.getElementById("wallets").innerHTML = providers.map((x) => `<span>${x.info.name}</span>`).join("");
+    // Prefer ACF Wallet when several wallets are installed.
+    if (!provider || info.name === "ACF Wallet") use(p, info.name);
+  });
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+
+  function use(p, name) {
+    provider = p;
+    document.getElementById("using").textContent = name;
+    p.on("accountsChanged", (a) => { account = a[0] ?? null; document.getElementById("account").textContent = account ?? "-"; log("accountsChanged", a); });
+    p.on("chainChanged", (c) => { document.getElementById("chain").textContent = c; log("chainChanged", c); });
+    p.request({ method: "eth_chainId" }).then((c) => (document.getElementById("chain").textContent = c));
+  }
+
+  async function call(label, method, params) {
+    if (!provider) return log("error", "no wallet found");
+    try {
+      const result = await provider.request({ method, params });
+      log(label, result);
+      return result;
+    } catch (err) {
+      log(`${label} error`, { code: err.code, message: err.message });
+    }
+  }
+
+  document.getElementById("connect").onclick = async () => {
+    const accounts = await call("eth_requestAccounts", "eth_requestAccounts");
+    if (accounts) { account = accounts[0]; document.getElementById("account").textContent = account; }
+  };
+  document.getElementById("accounts").onclick = () => call("eth_accounts", "eth_accounts");
+  document.getElementById("chainId").onclick = () => call("eth_chainId", "eth_chainId");
+  document.getElementById("sign").onclick = () => {
+    const msg = "0x" + Array.from(new TextEncoder().encode(`Sign in to ACF Test dApp\nNonce: ${Date.now()}`)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    return call("personal_sign", "personal_sign", [msg, account]);
+  };
+  document.getElementById("typed").onclick = async () => {
+    const chainId = parseInt(await provider.request({ method: "eth_chainId" }), 16);
+    const data = {
+      domain: { name: "ACF Test", version: "1", chainId },
+      types: { EIP712Domain: [{ name: "name", type: "string" }, { name: "version", type: "string" }, { name: "chainId", type: "uint256" }], Login: [{ name: "user", type: "address" }, { name: "nonce", type: "uint256" }] },
+      primaryType: "Login",
+      message: { user: account, nonce: Date.now() },
+    };
+    return call("eth_signTypedData_v4", "eth_signTypedData_v4", [account, JSON.stringify(data)]);
+  };
+  document.getElementById("send").onclick = () =>
+    call("eth_sendTransaction", "eth_sendTransaction", [{ from: account, to: account, value: "0x5af3107a4000" }]);
+  document.getElementById("sepolia").onclick = () => call("switch", "wallet_switchEthereumChain", [{ chainId: "0xaa36a7" }]);
+  document.getElementById("local").onclick = () => call("switch", "wallet_switchEthereumChain", [{ chainId: "0x7a69" }]);
+  document.getElementById("badsign").onclick = () => call("eth_sign", "eth_sign", [account, "0xdeadbeef"]);
+</script>
+</body>
+</html>

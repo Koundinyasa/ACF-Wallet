@@ -1,0 +1,10 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "types": ["chrome", "node"]
+  },
+  "include": [".wxt/wxt.d.ts", "entrypoints", "lib", "e2e", "env.d.ts", "wxt.config.ts", "playwright.config.ts"]
+}

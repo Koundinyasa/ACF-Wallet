@@ -1,0 +1,27 @@
+{
+  "name": "@acf/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Platform-agnostic wallet core: vault, keyring, networks, tokens, transactions, dApp provider logic. Used by the extension now and the mobile app later.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:watch": "vitest --project unit"
+  },
+  "dependencies": {
+    "@scure/btc-signer": "2.4.1",
+    "ethers": "^6.13.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "hardhat": "^2.22.17",
+    "solc": "0.8.26",
+    "typescript": "^5.6.3",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@acf/test-dapp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A bare dApp page to exercise the extension's provider (connect, sign, send, switch chain).",
+  "scripts": {
+    "start": "node serve.mjs"
+  }
+}
