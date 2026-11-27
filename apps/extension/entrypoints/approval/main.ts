@@ -14,7 +14,7 @@ document.body.classList.add("window");
 const app = $("#app");
 
 const TITLES: Record<Approval["type"], string> = {
-  connect: "Connect with ACF Wallet",
+  connect: "Connect with PIKS",
   sign_message: "Signature request",
   sign_typed_data: "Signature request",
   send_transaction: "Confirm transaction",
@@ -38,7 +38,7 @@ async function render() {
     app.innerHTML = `<div class="screen" data-scope>
       <div class="scroll">
         <div class="hero" style="padding-top:56px">
-          <div class="logo">ACF</div>
+          <img class="logo" src="/brand/piks.png" alt="PIKS" />
           <h1>Unlock to continue</h1>
           <p><b>${esc(host(approvals[0]!.origin))}</b> is waiting for you${approvals.length > 1 ? ` (${approvals.length} requests)` : ""}.</p>
         </div>

@@ -90,7 +90,7 @@ async function route(wallet: AcfWallet, origin: string, { method, params }: Eip1
       return watchAsset(wallet, origin, args);
 
     case "web3_clientVersion":
-      return "ACFWallet/0.1.0";
+      return "PIKS/0.1.0";
 
     default:
       throw rpcErrors.unsupportedMethod(method);

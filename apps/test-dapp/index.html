@@ -45,8 +45,8 @@
     if (providers.some((x) => x.info.uuid === info.uuid)) return;
     providers.push({ info, provider: p });
     document.getElementById("wallets").innerHTML = providers.map((x) => `<span>${x.info.name}</span>`).join("");
-    // Prefer ACF Wallet when several wallets are installed.
-    if (!provider || info.name === "ACF Wallet") use(p, info.name);
+    // Prefer PIKS when several wallets are installed.
+    if (!provider || info.name === "PIKS") use(p, info.name);
   });
   window.dispatchEvent(new Event("eip6963:requestProvider"));
 

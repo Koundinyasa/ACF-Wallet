@@ -1,11 +1,11 @@
-# ACF Wallet
+# PIKS
 
 A self-custodial crypto wallet for **EVM chains and Bitcoin**, shipped as a Chrome / Brave extension (Manifest V3). Keys are created and encrypted on the user's device and never leave it.
 
 All wallet logic lives in a platform-independent TypeScript package (`@acf/core`), so the extension, the developer CLI, the tests and a future mobile app share one engine.
 
 > [!WARNING]
-> ACF Wallet has **not had an external security audit**. Use test networks and small amounts until it has.
+> PIKS has **not had an external security audit**. Use test networks and small amounts until it has.
 
 ---
 
@@ -35,9 +35,11 @@ All wallet logic lives in a platform-independent TypeScript package (`@acf/core`
 | **Wallet** | Create (18-word recovery phrase), import (12–24 words), backup with a word quiz, multiple accounts, extra recovery phrases, imported private keys, account details (reveal keys or phrase with password) |
 | **Unlock** | Password (with increasing delays after wrong attempts), optional **Touch ID / Windows Hello** via passkeys (WebAuthn PRF), auto-lock after 15 minutes |
 | **Networks** | Ethereum, Sepolia, Polygon, Polygon Amoy, BNB Chain, Bitcoin, Bitcoin Testnet4; custom EVM networks |
-| **Assets** | Native and ERC-20 balances, token import, live **ACF** price with 24H / 7D / 1M change |
+| **Assets** | Native and ERC-20 balances with USD values and a USD total, token import. Live prices for **ETH, BTC, POL and BNB** from Chainlink feeds (on-chain, no API key), and the **ACF** price from its pool with 24H / 7D / 1M change. Test networks show no USD value |
 | **Send** | EVM and Bitcoin, **Max**, live balance validation, review screen, editable network fee (Low / Market / Aggressive / Advanced), plain-language errors |
 | **Address book** | Contacts with nicknames per network, and a picker on Send with **Recent · My wallets · Address book** |
+| **Token screen** | Tap any coin or token on Home: balance, USD value and price, Send, Receive, Swap (coming soon), More, and its transactions filtered by All / Receive / Send / Pending |
+| **Explore** | **Audit** opens a token's security report on [GoPlus](https://gopluslabs.io) or [CertiK Skynet](https://skynet.certik.com) (Ethereum, BNB Chain, Polygon). **RWA** and **Gamify** are coming soon |
 | **Receive** | Addresses per network with QR codes |
 | **dApps** | EIP-1193 provider with EIP-6963 discovery: connect, `personal_sign`, EIP-712 v4, transactions, switch/add network, watch asset. Warnings for unlimited approvals and permits; blind signing is refused |
 | **Display** | Toolbar popup, side panel, full tab, "reopen where you left off", toolbar badge for pending confirmations |
@@ -115,10 +117,10 @@ The unpacked extension is written to `apps/extension/.output/chrome-mv3`.
 1. Open `chrome://extensions` (or `brave://extensions`).
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose `apps/extension/.output/chrome-mv3`.
-4. Pin **ACF Wallet** from the puzzle-piece menu and open it to create or import a wallet.
+4. Pin **PIKS** from the puzzle-piece menu and open it to create or import a wallet.
 
 > [!NOTE]
-> After every rebuild, click **↻ Reload** on the ACF Wallet card in `chrome://extensions`. Open popups keep running the old code until then.
+> After every rebuild, click **↻ Reload** on the PIKS card in `chrome://extensions`. Open popups keep running the old code until then.
 
 ### 4. Verify your setup
 
@@ -176,7 +178,7 @@ The CLI runs the same `@acf/core` engine from the terminal. Its encrypted vault 
 
 ```bash
 pnpm cli --help
-pnpm cli price                       # live ACF price, no wallet needed
+pnpm cli price                       # live ETH, BTC, POL, BNB and ACF prices, no wallet needed
 
 export ACF_PASSWORD=dev-password-123
 pnpm cli import --phrase "test test test test test test test test test test test junk"
@@ -292,6 +294,7 @@ Popup / side panel / approval ── api ───▶ background.ts        (serv
 | Built-in EVM networks and RPC URLs | `DEFAULT_NETWORKS` in `packages/core/src/network/networks.ts` |
 | Default tokens | `DEFAULT_TOKENS` in `packages/core/src/tokens/token-controller.ts` |
 | ACF price pool | `ACF_POOL` in `packages/core/src/prices/price-controller.ts` |
+| Coin price feeds (Chainlink on Polygon), freshness limit, which network shows which coin | `CHAINLINK_FEEDS`, `MAX_PRICE_AGE_MS`, `NATIVE_COIN` in `packages/core/src/prices/chainlink.ts` |
 | Archive RPC for price history | `WalletOptions.archiveRpcUrls` (default: Tenderly public gateway) |
 | Bitcoin networks and API | `BTC_NETWORKS` in `packages/core/src/btc/bitcoin.ts` (default: mempool.space) |
 | Auto-lock timeout | `AUTO_LOCK_MINUTES` in `apps/extension/entrypoints/background.ts` |
@@ -321,7 +324,7 @@ const contacts = await api.getContacts();
 await api.send({ to, amount: "0.1" });
 ```
 
-After changing core code, rebuild and reload the extension. Popups opened before the reload show "ACF Wallet was just updated. Reload it…" for new methods.
+After changing core code, rebuild and reload the extension. Popups opened before the reload show "PIKS was just updated. Reload it…" for new methods.
 
 ### Conventions
 
@@ -358,7 +361,7 @@ Run `pnpm test:e2e` too when you change the extension UI or messaging.
 | --- | --- |
 | `pnpm: command not found` | Run `corepack enable`, or use `npx pnpm@10.28.0 <command>` |
 | Changes don't show up in the browser | Click **↻ Reload** on the extension card, then reopen the popup |
-| "ACF Wallet was just updated. Reload it…" | The background is newer than the open page. Close and reopen the popup or side panel |
+| "PIKS was just updated. Reload it…" | The background is newer than the open page. Close and reopen the popup or side panel |
 | Can't find `.output` in Finder | It's a hidden folder. Press `Cmd + Shift + .` in Finder, or type the path in the Load unpacked dialog |
 | Touch ID stopped working after loading from another folder | An unpacked extension's ID depends on its folder, and passkeys are bound to that ID. Turn Touch ID off and on again in Settings |
 | `pnpm test:e2e` fails to start the browser | Install Playwright's Chromium (see [Testing](#testing)) |

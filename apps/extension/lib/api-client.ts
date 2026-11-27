@@ -26,7 +26,7 @@ export const api = new Proxy({} as WalletApi, {
         // The popup/side panel is newer than the running background (an unpacked extension's pages
         // load fresh from disk, the service worker keeps running old code until it is reloaded).
         if (res.error.name === "UnknownMethod") {
-          throw new ApiError("ACF Wallet was just updated. Reload it on the extensions page (↻), then try again.", "NEEDS_RELOAD");
+          throw new ApiError("PIKS was just updated. Reload it on the extensions page (↻), then try again.", "NEEDS_RELOAD");
         }
         throw new ApiError(res.error.message, res.error.code);
       }

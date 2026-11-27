@@ -1,6 +1,6 @@
 # Security Policy
 
-ACF Wallet holds users' keys, so we take security reports seriously.
+PIKS holds users' keys, so we take security reports seriously.
 
 ## Reporting a vulnerability
 
@@ -29,4 +29,4 @@ Out of scope:
 
 ## Status
 
-ACF Wallet has **not yet had an independent security audit**. Use test networks and small amounts until it has.
+PIKS has **not yet had an independent security audit**. Use test networks and small amounts until it has.

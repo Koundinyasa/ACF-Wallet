@@ -14,7 +14,8 @@ export { TokenController, ERC20_ABI, DEFAULT_TOKENS } from "./tokens/token-contr
 export { TransactionController, type DappTxParams } from "./tx/transaction-controller";
 export { computeGasOptions, networkStatus, FEE_HISTORY_BLOCKS, type FeeHistory } from "./tx/gas-fees";
 export { ActivityStore, LogsHistorySource, type HistorySource } from "./activity/activity-store";
-export { PriceController, ACF_POOL, ACF_TOKEN, AUSD_TOKEN, type CallProvider } from "./prices/price-controller";
+export { PriceController, ACF_POOL, ACF_TOKEN, AUSD_TOKEN, NATIVE_PRICE_KEY, type CallProvider } from "./prices/price-controller";
+export { ChainlinkPrices, CHAINLINK_FEEDS, CHAINLINK_CHAIN_ID, MAX_PRICE_AGE_MS, NATIVE_COIN } from "./prices/chainlink";
 export {
   PriceHistory,
   ArchiveRpc,

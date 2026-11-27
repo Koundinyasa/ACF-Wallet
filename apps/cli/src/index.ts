@@ -19,7 +19,7 @@ import { FileStorage } from "./file-storage";
  */
 const program = new Command()
   .name("acf")
-  .description("ACF Wallet developer CLI")
+  .description("PIKS developer CLI")
   .option("-s, --state <file>", "wallet state file", ".acf-cli-state.json")
   .option("-p, --password <password>", "wallet password (or set ACF_PASSWORD)");
 
@@ -99,9 +99,14 @@ program.command("networks").action(async () => {
 
 program
   .command("price")
-  .description("live ACF price from the ACF pool on Polygon (no password needed)")
+  .description("live prices: ETH, BTC, POL, BNB (Chainlink) and ACF (its pool), no password needed")
   .action(async () => {
     const w = await open();
+    const coins = await w.getCoinPrices();
+    for (const c of Object.values(coins)) {
+      const ago = Math.round((Date.now() - c.updatedAt) / 1000);
+      console.log(`1 ${c.symbol.padEnd(3)} = $${c.price}  (Chainlink, updated ${ago} s ago)`);
+    }
     const p = await w.getAcfPrice();
     console.log(`1 ${p.symbol} = ${p.price} ${p.quote}`);
     console.log(`pool ${p.pool} on chain ${p.chainId}, read ${new Date(p.updatedAt).toISOString()}`);

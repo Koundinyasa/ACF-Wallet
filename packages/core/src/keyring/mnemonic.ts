@@ -1,6 +1,6 @@
 import { Mnemonic, randomBytes } from "ethers";
 
-/** ACF Wallet creates 18-word phrases: 24 bytes = 192 bits of entropy + 6-bit checksum. */
+/** PIKS creates 18-word phrases: 24 bytes = 192 bits of entropy + 6-bit checksum. */
 export const NEW_PHRASE_WORDS = 18;
 const ENTROPY_BYTES = 24;
 

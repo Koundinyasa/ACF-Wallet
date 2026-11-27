@@ -24,10 +24,10 @@ export class ApprovalQueue {
     const mine = [...this.pending.values()].filter((p) => p.approval.origin === origin);
     const singleton: ApprovalType[] = ["connect", "switch_chain", "add_chain"];
     if (singleton.includes(type) && mine.some((p) => p.approval.type === type)) {
-      return Promise.reject(new ProviderRpcError(-32002, "Request already pending. Open ACF Wallet to continue."));
+      return Promise.reject(new ProviderRpcError(-32002, "Request already pending. Open PIKS to continue."));
     }
     if (mine.length >= MAX_PENDING_PER_ORIGIN) {
-      return Promise.reject(new ProviderRpcError(-32002, "Too many pending requests from this site. Open ACF Wallet to respond."));
+      return Promise.reject(new ProviderRpcError(-32002, "Too many pending requests from this site. Open PIKS to respond."));
     }
     const approval: Approval = { id: crypto.randomUUID(), origin, type, params, createdAt: Date.now() };
     return new Promise<ApprovalDecision>((resolve) => {

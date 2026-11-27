@@ -1,4 +1,5 @@
 import { defineContentScript } from "wxt/utils/define-content-script";
+import { PIKS_ICON_DATA_URI } from "../lib/brand-icon";
 import { TO_BRIDGE, TO_INPAGE, type BackgroundToPage } from "../lib/protocol";
 
 /**
@@ -15,7 +16,7 @@ export default defineContentScript({
     const targetOrigin = window.location.origin === "null" ? "*" : window.location.origin;
 
     class AcfProvider {
-      readonly isAcfWallet = true;
+      readonly isPiks = true;
       chainId: string | null = null;
       selectedAddress: string | null = null;
       #nextId = 1;
@@ -107,13 +108,9 @@ export default defineContentScript({
     // EIP-6963 multi-wallet discovery
     const info = Object.freeze({
       uuid: crypto.randomUUID(),
-      name: "ACF Wallet",
-      rdns: "com.acfwallet", // TODO: set to your real reverse-DNS id
-      icon:
-        "data:image/svg+xml;base64," +
-        btoa(
-          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#4f46e5"/><text x="16" y="21" font-size="12" font-family="Arial" font-weight="700" fill="#fff" text-anchor="middle">ACF</text></svg>',
-        ),
+      name: "PIKS",
+      rdns: "app.piks", // TODO: set to the reverse of the domain you own (EIP-6963)
+      icon: PIKS_ICON_DATA_URI,
     });
     const announce = () =>
       window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze({ info, provider }) }));
@@ -121,8 +118,8 @@ export default defineContentScript({
     announce();
 
     // Legacy window.ethereum: only if no other wallet claimed it.
-    const w = window as unknown as { ethereum?: unknown; acfWallet?: unknown };
-    w.acfWallet = provider;
+    const w = window as unknown as { ethereum?: unknown; piks?: unknown };
+    w.piks = provider;
     if (!w.ethereum) {
       Object.defineProperty(window, "ethereum", { value: provider, configurable: true, writable: false });
       window.dispatchEvent(new Event("ethereum#initialized"));

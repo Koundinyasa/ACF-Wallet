@@ -62,7 +62,7 @@ test("onboarding in the popup: create wallet, 18 words, confirm backup", async (
 test("dApp discovers the wallet via EIP-6963 and connects after approval", async () => {
   const page = await context.newPage();
   await page.goto(DAPP);
-  await expect(page.locator("#wallets")).toContainText("ACF Wallet");
+  await expect(page.locator("#wallets")).toContainText("PIKS");
   await expect(page.locator("#chain")).toHaveText(/^0x/);
 
   await inApprovalWindow(() => page.click("#connect"), "#approve");

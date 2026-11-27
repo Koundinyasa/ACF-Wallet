@@ -372,3 +372,19 @@ export interface RecentRecipient {
   /** ms since epoch of the latest send */
   timestamp: number;
 }
+
+// ---------------------------------------------------------------- coin prices (Chainlink)
+
+/** Coins with a Chainlink USD price. */
+export type CoinSymbol = "ETH" | "BTC" | "POL" | "BNB";
+
+export interface CoinPrice {
+  symbol: CoinSymbol;
+  /** USD per coin, as a decimal string (never a float). */
+  price: string;
+  /** When the feed last updated, ms since epoch (from the feed, not the wallet's clock). */
+  updatedAt: number;
+  source: "chainlink";
+}
+
+export type CoinPrices = Partial<Record<CoinSymbol, CoinPrice>>;

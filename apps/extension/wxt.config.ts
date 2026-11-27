@@ -9,10 +9,10 @@ export default defineConfig({
   // sources and injects WXT imports into them, which breaks the build.
   imports,
   manifest: {
-    name: "ACF Wallet",
+    name: "PIKS",
     description: "Self-custodial EVM and Bitcoin wallet. Keys stay on your device.",
     permissions: ["storage", "alarms", "sidePanel"],
-    action: { default_title: "ACF Wallet" },
+    action: { default_title: "PIKS" },
     content_security_policy: {
       extension_pages: "script-src 'self'; object-src 'self'",
     },

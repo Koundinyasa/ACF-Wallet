@@ -1,4 +1,4 @@
-/* ACF Wallet UI theme (popup + approval window). Dark, mobile-wallet style layout. */
+/* PIKS UI theme (popup + approval window). Dark, mobile-wallet style layout. */
 :root {
   --bg: #000;
   --surface: #1b1b1d;
@@ -91,13 +91,20 @@ svg { display: block; flex: none; }
 .balance .amount { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; word-break: break-all; }
 .balance .amount .sym { font-size: 22px; font-weight: 600; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
 .balance .sub { margin-top: 6px; color: var(--muted); }
-.actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 16px; }
+.actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 16px; }
 .action {
-  display: grid; justify-items: center; gap: 6px; padding: 14px 4px 12px;
+  position: relative; display: grid; justify-items: center; gap: 6px; padding: 14px 4px 12px;
   background: var(--surface); border: 0; border-radius: var(--radius); cursor: pointer; font-weight: 500;
 }
 .action:hover:not(:disabled) { background: var(--surface-2); }
 .action:disabled { opacity: .4; cursor: default; }
+/* "Coming soon": looks disabled but stays clickable so it can explain itself. */
+.action.soon { color: var(--faint); cursor: default; }
+.action.soon:hover { background: var(--surface); }
+.soon-pill {
+  position: absolute; top: 4px; right: 4px; padding: 0 5px; border-radius: 999px; line-height: 15px;
+  background: var(--surface-3); color: var(--muted); font-size: 9px; font-style: normal; font-weight: 600; letter-spacing: .02em;
+}
 
 /* ---------- cards ---------- */
 .card { background: var(--surface); border-radius: var(--radius); padding: 16px; }
@@ -199,7 +206,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .hero p { margin: 0; color: var(--muted); }
 .logo {
   width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center;
-  background: linear-gradient(135deg, #8b9cff, #5b6cf0 55%, #3a3fb8); color: #fff; font-weight: 800; font-size: 22px; letter-spacing: -.02em;
+  background: linear-gradient(135deg, #8b9cff, #5b6cf0 55%, #3a3fb8); color: #fff; font-weight: 800; font-size: 20px; letter-spacing: -.02em;
 }
 .segmented { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); padding: 4px; border-radius: 12px; }
 .segmented button { padding: 8px; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; font-weight: 600; }
@@ -489,3 +496,59 @@ button.detail-row:hover { background: var(--surface-2); }
 .contact-addr textarea.input { min-height: 64px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
 .select-like { display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text); text-align: left; }
 .danger-link { color: var(--bad); font-size: 13px; }
+
+/* ---------- explore ---------- */
+.explore-card {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px; text-align: left;
+  background: var(--surface); border: 0; border-radius: var(--radius); color: var(--text); cursor: pointer;
+}
+.explore-card:hover { background: var(--surface-2); }
+.explore-card .primary { font-weight: 600; font-size: 16px; }
+.explore-card .secondary { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.explore-card .ex-icon {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px;
+  background: linear-gradient(135deg, #8b9cff, #5b6cf0 55%, #3a3fb8); color: #fff;
+}
+.explore-card.soon { cursor: default; }
+.explore-card.soon:hover { background: var(--surface); }
+.explore-card.soon .ex-icon { background: var(--surface-3); color: var(--faint); }
+.explore-card.soon .primary { color: var(--muted); }
+.soon-pill.static { position: static; flex: none; font-size: 11px; padding: 2px 8px; line-height: 16px; }
+.provider-logo {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+  font-weight: 800; font-size: 15px; color: #fff;
+}
+.provider-logo.goplus { background: #1d2a24; color: #5fd68a; }
+.provider-logo.certik { background: #1c2333; color: #7ea6ff; }
+
+/* ---------- token detail ---------- */
+.list-item.clickable { cursor: pointer; }
+.list-item.clickable:hover, .list-item.clickable:focus-visible { background: var(--surface); outline: none; }
+.title-sub { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-top: 1px; }
+.td-account { display: flex; align-items: center; gap: 8px; padding: 14px 16px 0; color: var(--muted); font-size: 14px; }
+.td-copy { width: 28px; height: 28px; color: var(--accent); }
+.td-head { display: flex; align-items: center; gap: 14px; padding: 16px 16px 4px; }
+.td-token-icon .token-icon { width: 56px; height: 56px; font-size: 22px; }
+.td-amount { font-size: 30px; font-weight: 700; line-height: 1.1; word-break: break-all; }
+.td-usd { color: var(--muted); margin-top: 4px; font-size: 14px; }
+.round-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 18px 12px 8px; }
+.round-action { display: grid; justify-items: center; gap: 8px; border: 0; background: none; color: var(--text); cursor: pointer; font-weight: 500; font-size: 14px; }
+.round-action .ra-icon { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--surface-2); }
+.round-action:hover .ra-icon { background: var(--surface-3); }
+.round-action.soon { cursor: default; color: var(--faint); }
+.round-action.soon:hover .ra-icon { background: var(--surface-2); }
+.round-action .soon-pill { top: -4px; right: -10px; }
+.td-section { margin: 16px 16px 8px; font-size: 18px; font-weight: 700; }
+.filter-row { display: flex; gap: 8px; padding: 0 16px 8px; overflow-x: auto; }
+.filter-chip {
+  flex: none; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--surface-3);
+  background: none; color: var(--muted); cursor: pointer; font-weight: 500; font-size: 14px;
+}
+.filter-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.list-item.muted-row .primary, .list-item.muted-row .tx-icon { color: var(--faint); }
+
+/* ---------- bundled token logos ---------- */
+.token-icon.has-logo { background: #fff; }
+.token-icon.has-logo > img { width: 100%; height: 100%; border-radius: 999px; object-fit: cover; }
+img.acf-logo { background: #fff; object-fit: cover; border-radius: 999px; padding: 0; }
+img.logo { object-fit: cover; background: #000; }

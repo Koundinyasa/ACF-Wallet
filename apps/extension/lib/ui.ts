@@ -44,6 +44,11 @@ export const icon = {
   download: (s = 22) => svg('<path d="M12 4v11M7 10l5 5 5-5M4 19h16"/>', s),
   hardware: (s = 22) => svg('<rect x="4" y="3" width="6" height="5" rx="1"/><rect x="14" y="10" width="6" height="5" rx="1"/><rect x="14" y="17" width="6" height="4" rx="1"/><path d="M7 8v11h7M7 12.5h7"/>', s),
   pencil: (s = 22) => svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>', s),
+  compass: (s = 24) => svg('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>', s),
+  building: (s = 22) => svg('<path d="M4 21h16M6 21V9l6-5 6 5v12M10 21v-5h4v5"/>', s),
+  gamepad: (s = 22) => svg('<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3M15 12h.01M18 13.5h.01"/>', s),
+  refresh: (s = 22) => svg('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>', s),
+  swap: (s = 22) => svg('<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>', s),
   book: (s = 22) => svg('<rect x="5" y="3" width="15" height="18" rx="2"/><circle cx="12.5" cy="10" r="2.5"/><path d="M8.5 17a4 4 0 0 1 8 0M3 7h3M3 12h3M3 17h3"/>', s),
   search: (s = 20) => svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', s),
   link: (s = 22) => svg('<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>', s),
@@ -58,9 +63,24 @@ export function avatar(address: string, size = 24, shape: "circle" | "square" = 
   return `<span class="avatar" style="width:${size}px;height:${size}px;border-radius:${radius};background:linear-gradient(135deg,hsl(${a} 75% 58%),hsl(${b} 70% 42%))"></span>`;
 }
 
-/** Letter icon for a token, with a small badge showing the network's first letter. */
-export function tokenIcon(symbol: string, network: string): string {
-  return `<span class="token-icon">${esc(symbol.slice(0, 1).toUpperCase())}<span class="chain-badge">${esc(network.slice(0, 1).toUpperCase())}</span></span>`;
+/**
+ * Logos bundled with the extension (files in `public/tokens/`), keyed by "chainId:lowercase address".
+ * They ship inside the extension and are never loaded from the network, so a token can't change its own logo.
+ */
+export const ACF_LOGO = "/tokens/acf.png";
+const TOKEN_LOGOS: Record<string, string> = {
+  "137:0x6a3dd072badabb085730346d2a5b7142bb5c4a96": ACF_LOGO,
+};
+
+/** Bundled logo for a token, or null (then a letter icon is shown). */
+export function tokenLogo(chainId: number, address: string | null | undefined): string | null {
+  return address ? (TOKEN_LOGOS[`${chainId}:${address.toLowerCase()}`] ?? null) : null;
+}
+
+/** Token icon (its logo if bundled, else its first letter), with a small badge showing the network's first letter. */
+export function tokenIcon(symbol: string, network: string, logo?: string | null): string {
+  const face = logo ? `<img src="${esc(logo)}" alt="" />` : esc(symbol.slice(0, 1).toUpperCase());
+  return `<span class="token-icon${logo ? " has-logo" : ""}">${face}<span class="chain-badge">${esc(network.slice(0, 1).toUpperCase())}</span></span>`;
 }
 
 /** Letter icon for a website origin. */

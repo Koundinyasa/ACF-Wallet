@@ -1,5 +1,6 @@
 import { Interface, formatUnits } from "ethers";
-import type { AcfPrice, Token } from "../types";
+import type { AcfPrice, CoinPrices, Token } from "../types";
+import { ChainlinkPrices, NATIVE_COIN } from "./chainlink";
 
 /** UniswapACFSwap pool on Polygon PoS. priceE18() = AUSD per 1 ACF, scaled by 1e18 (PRICE_SCALE). */
 export const ACF_POOL = {
@@ -25,6 +26,9 @@ export const AUSD_TOKEN: Token = {
   decimals: 6,
 };
 
+/** Key of the native coin in prices(). */
+export const NATIVE_PRICE_KEY = "native";
+
 const pool = new Interface(["function priceE18() view returns (uint256)"]);
 
 /** Anything that can do an eth_call: an ethers provider, or a stub in tests. */
@@ -36,17 +40,26 @@ export interface CallProvider {
  * Live token prices in USD, as decimal strings (never floats).
  *  - ACF: read from the pool's priceE18() on Polygon, whatever network the wallet is on.
  *  - AUSD: 1 (it is the pool's quote currency).
+ *  - ETH, POL, BNB, BTC: Chainlink feeds on Polygon (see chainlink.ts).
  * Results are cached briefly so the popup can poll without hammering the RPC.
  */
 export class PriceController {
   private cache: AcfPrice | null = null;
   private inflight: Promise<AcfPrice> | null = null;
+  readonly coins: ChainlinkPrices;
 
   constructor(
     private provider: (chainId: number) => CallProvider,
     private ttlMs = 20_000,
     private now: () => number = Date.now,
-  ) {}
+  ) {
+    this.coins = new ChainlinkPrices(provider, 30_000, now);
+  }
+
+  /** ETH, BTC, POL and BNB in USD. Coins whose feed failed a check are missing. */
+  coinPrices(): Promise<CoinPrices> {
+    return this.coins.all();
+  }
 
   async acfPrice(force = false): Promise<AcfPrice> {
     if (!force && this.cache && this.now() - this.cache.updatedAt < this.ttlMs) return this.cache;
@@ -54,11 +67,24 @@ export class PriceController {
     return this.inflight;
   }
 
-  /** USD price per token on `chainId`, keyed by lowercase token address. Missing = unknown. */
+  /**
+   * USD price per asset on `chainId`: tokens keyed by lowercase address, the native coin as
+   * "native". Missing = unknown (test network, unpriced token, or a source that failed).
+   * Each source fails on its own, so a broken ACF pool never hides the POL price or vice versa.
+   */
   async prices(chainId: number): Promise<Record<string, string>> {
-    if (chainId !== ACF_POOL.chainId) return {};
-    const acf = await this.acfPrice();
-    return { [ACF_TOKEN.address.toLowerCase()]: acf.price, [AUSD_TOKEN.address.toLowerCase()]: "1" };
+    const out: Record<string, string> = {};
+    const coin = NATIVE_COIN[chainId];
+    const [native, acf] = await Promise.allSettled([
+      coin ? this.coins.all().then((p) => p[coin]?.price) : Promise.resolve(undefined),
+      chainId === ACF_POOL.chainId ? this.acfPrice().then((p) => p.price) : Promise.resolve(undefined),
+    ]);
+    if (native.status === "fulfilled" && native.value) out[NATIVE_PRICE_KEY] = native.value;
+    if (acf.status === "fulfilled" && acf.value) {
+      out[ACF_TOKEN.address.toLowerCase()] = acf.value;
+      out[AUSD_TOKEN.address.toLowerCase()] = "1";
+    }
+    return out;
   }
 
   private async fetch(): Promise<AcfPrice> {

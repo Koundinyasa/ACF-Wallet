@@ -2,6 +2,7 @@ import type { PasskeyAssertion, PasskeyRegistration } from "./crypto/passkey";
 import type {
   AcfPrice,
   AcfPriceChanges,
+  CoinPrices,
   Contact,
   ContactInput,
   RecentRecipient,
@@ -109,7 +110,10 @@ export interface WalletApi {
   /** ACF change over rolling 24h / 7d / 1m (archive reads, cached per minute). */
   getAcfPriceChanges(): Promise<AcfPriceChanges>;
   /** USD prices on the current network, keyed by lowercase token address. */
+  /** USD prices on the current EVM network: tokens by lowercase address, the native coin as "native". */
   getPrices(): Promise<Record<string, string>>;
+  /** ETH, BTC, POL and BNB in USD from Chainlink; a coin is missing if its feed is stale or failed. */
+  getCoinPrices(): Promise<CoinPrices>;
 
   // send / activity
   estimateSend(req: SendRequest): Promise<FeeQuote>;
@@ -179,6 +183,7 @@ export const WALLET_API_METHODS = [
   "getAcfPrice",
   "getAcfPriceChanges",
   "getPrices",
+  "getCoinPrices",
   "estimateSend",
   "getGasOptions",
   "getMaxSendAmount",

@@ -22,6 +22,7 @@ import { biometricName, isPasskeyCancel, passkeySupported, setupPasskey, unlockW
 import { getSidePanelDefault, openInTab, openSidePanel, setSidePanelDefault, sidePanelApi, viewMode } from "../../lib/view-mode";
 import { $, esc } from "../../lib/dom";
 import {
+  ACF_LOGO,
   avatar,
   bindSendValidation,
   btcIcon,
@@ -42,6 +43,7 @@ import {
   timeAgo,
   toast,
   tokenIcon,
+  tokenLogo,
   usdValue,
 } from "../../lib/ui";
 
@@ -65,7 +67,7 @@ let priceWindow: PriceWindow = (() => {
 document.body.classList.add(viewMode);
 const app = $("#app");
 
-type Tab = "home" | "activity" | "sites" | "settings";
+type Tab = "home" | "explore" | "sites" | "settings";
 type View =
   | Tab
   | "send"
@@ -80,7 +82,8 @@ type View =
   | "account-keys"
   | "account-phrase"
   | "address-book"
-  | "contact-edit";
+  | "contact-edit"
+  | "token";
 
 /** Account shown on the Account details pages. */
 let detailsAddress = "";
@@ -149,8 +152,10 @@ async function render() {
   switch (view) {
     case "home":
       return renderHome(ctx);
-    case "activity":
-      return renderActivity(ctx);
+    case "explore":
+      return renderExplore(ctx);
+    case "token":
+      return renderTokenDetail(ctx);
     case "sites":
       return renderSites(ctx);
     case "settings":
@@ -194,7 +199,7 @@ function bottomNav(active: Tab): string {
     `<button class="nav-btn ${active === tab ? "active" : ""}" id="nav-${tab}" data-nav="${tab}">${svg}<span>${label}</span></button>`;
   return `<nav class="bottom-nav">
     ${item("home", "Home", icon.home())}
-    ${item("activity", "Activity", icon.activity())}
+    ${item("explore", "Explore", icon.compass())}
     ${item("sites", "dApps", icon.globe())}
     ${item("settings", "Settings", icon.settings())}
   </nav>`;
@@ -467,8 +472,8 @@ function renderRevealSecret(ctx: Ctx, what: "keys" | "phrase") {
   const title = what === "keys" ? "Private keys" : "Secret Recovery Phrase";
   const warning =
     what === "keys"
-      ? `<div class="danger-card">${icon.warn(22)}<div><div class="danger-title">Don't share your private key</div>This key grants full control of your account for the associated chain. ACF Wallet will never ask for it.</div></div>`
-      : `<div class="danger-card">${icon.warn(22)}<div><div class="danger-title">Don't share your Secret Recovery Phrase</div>Anyone with it controls every account in ${esc(groupOf(a))}. ACF Wallet will never ask for it.</div></div>`;
+      ? `<div class="danger-card">${icon.warn(22)}<div><div class="danger-title">Don't share your private key</div>This key grants full control of your account for the associated chain. PIKS will never ask for it.</div></div>`
+      : `<div class="danger-card">${icon.warn(22)}<div><div class="danger-title">Don't share your Secret Recovery Phrase</div>Anyone with it controls every account in ${esc(groupOf(a))}. PIKS will never ask for it.</div></div>`;
   app.innerHTML = `<div class="screen" data-scope>
     ${titleBar(`${a.name} / ${title}`, "account-details")}
     <div class="scroll"><div class="pad stack" style="padding-top:12px;padding-bottom:16px" id="secret-body">
@@ -543,7 +548,7 @@ function passkeySetupSheet() {
   const sheet = openSheet(
     `Unlock with ${biometricName}`,
     `<div class="pad stack" style="padding-top:4px">
-       <p class="muted" style="margin:0">Enter your password to set up ${biometricName}. You'll be asked to use ${biometricName} twice: once to create a passkey for ACF Wallet, once to confirm it.</p>
+       <p class="muted" style="margin:0">Enter your password to set up ${biometricName}. You'll be asked to use ${biometricName} twice: once to create a passkey for PIKS, once to confirm it.</p>
        <input class="input" id="pk-pw" type="password" placeholder="Password" autocomplete="current-password" />
        <p class="muted small" style="margin:0">The passkey only works in this browser on this device. Your password and recovery phrase keep working.</p>
      </div>`,
@@ -614,7 +619,7 @@ function renderImportWallet() {
       <p class="muted" style="margin:0">Enter a recovery phrase to add its accounts alongside your current wallet. Your password stays the same.</p>
       <label class="field"><span>Recovery phrase (12, 18 or 24 words)</span>
         <textarea class="input" id="iw-phrase" spellcheck="false" autocomplete="off" placeholder="Enter words separated by spaces" autofocus></textarea></label>
-      <div class="notice">${icon.shield(18)}<span>Only enter a phrase on this screen. ACF Wallet will never ask for it anywhere else.</span></div>
+      <div class="notice">${icon.shield(18)}<span>Only enter a phrase on this screen. PIKS will never ask for it anywhere else.</span></div>
       <div class="error" data-error></div>
     </div></div>
     <div class="footer"><button class="btn" id="iw-import">Import wallet</button></div>
@@ -695,9 +700,9 @@ function renderOnboarding() {
   app.innerHTML = `<div class="screen">
     <div class="scroll">
       <div class="hero">
-        <div class="logo">ACF</div>
-        <h1>ACF Wallet</h1>
-        <p>A self-custodial wallet for Ethereum and EVM networks. Your keys never leave this device.</p>
+        <img class="logo" src="/brand/piks.png" alt="PIKS" />
+        <h1>PIKS</h1>
+        <p>A self-custodial wallet for Bitcoin, Ethereum and other EVM networks. Your keys never leave this device.</p>
       </div>
       <div class="pad stack" data-scope>
         <div class="segmented">
@@ -765,7 +770,7 @@ function renderBackup() {
     ${titleBar("Back up your wallet")}
     <div class="scroll"><div class="pad backup-step">
       <div class="step-label">Step 1 of 2 · Save your recovery phrase</div>
-      <p class="backup-intro">Write these ${b.phrase.length} words on paper, in order. Anyone with them can take your funds. ACF Wallet will never ask for them.</p>
+      <p class="backup-intro">Write these ${b.phrase.length} words on paper, in order. Anyone with them can take your funds. PIKS will never ask for them.</p>
       <div class="reveal-wrap">
         <div class="words compact ${backupRevealed ? "" : "blur"}" id="words">${b.phrase.map((w, i) => `<span><i>${i + 1}</i>${esc(w)}</span>`).join("")}</div>
         <button class="reveal-cover ${backupRevealed ? "hidden" : ""}" id="reveal">
@@ -891,7 +896,7 @@ function renderLocked(state: WalletState) {
   app.innerHTML = `<div class="screen" data-scope>
     <div class="scroll">
       <div class="hero" style="padding-top:${passkey ? 48 : 64}px">
-        <div class="logo">ACF</div>
+        <img class="logo" src="/brand/piks.png" alt="PIKS" />
         <h1>Welcome back</h1>
         <p>${passkey ? `Unlock with ${biometricName} or your password.` : "Enter your password to unlock your wallet."}</p>
       </div>
@@ -963,7 +968,7 @@ function forgotPasswordDialog() {
     `<button class="icon-btn close" data-close title="Close">${icon.close()}</button>
      <p class="dialog-title">Forgot your password?</p>
      <p class="desc">We can't recover your password for you. It never leaves this device, so there is nothing to reset on a server.</p>
-     <p class="desc">Add your wallet back to ACF Wallet by entering the recovery phrase associated with it.</p>
+     <p class="desc">Add your wallet back to PIKS by entering the recovery phrase associated with it.</p>
      <div class="stack" style="margin-top:20px">
        <button class="btn" id="fp-import">Import wallet</button>
        <button class="btn soft" id="fp-no-phrase">I don't know my phrase</button>
@@ -988,7 +993,7 @@ function noPhraseDialog() {
      </div>
      <p class="dialog-title center" style="margin:8px 0 16px">Don't have your recovery phrase?</p>
      <p class="desc">We can't recover your recovery phrase. You can reset the wallet to create a new one, and import your accounts using private keys if you have them.</p>
-     <p class="desc">Resetting will <b>permanently</b> delete all wallet data in ACF Wallet on this device. <b>Your funds stay on the blockchain</b>, but you'll need the recovery phrase or private keys to access them again.</p>
+     <p class="desc">Resetting will <b>permanently</b> delete all wallet data in PIKS on this device. <b>Your funds stay on the blockchain</b>, but you'll need the recovery phrase or private keys to access them again.</p>
      <div class="error" data-error></div>
      <button class="btn danger-solid" id="np-reset" style="margin-top:8px">Yes, reset wallet</button>`,
     "Don't have your recovery phrase",
@@ -1060,7 +1065,7 @@ function renderRestorePassword() {
     <div class="titlebar"><button class="icon-btn" id="rs-back" title="Back">${icon.back()}</button><span class="spacer"></span></div>
     <div class="scroll"><div class="pad stack" style="padding-top:8px">
       <h1 class="page-title">Create a new password</h1>
-      <p class="muted" style="margin:0">This password unlocks ACF Wallet on this device only.</p>
+      <p class="muted" style="margin:0">This password unlocks PIKS on this device only.</p>
       <label class="field"><span>New password (min 8 characters)</span><input class="input" id="rs-pw" type="password" autocomplete="new-password" autofocus /></label>
       <label class="field"><span>Confirm password</span><input class="input" id="rs-pw2" type="password" autocomplete="new-password" /></label>
       <div class="notice bad">${icon.warn()}<span>The wallet currently on this device will be erased and replaced.</span></div>
@@ -1117,6 +1122,7 @@ function renderHome(ctx: Ctx) {
       <div class="actions">
         <button class="action" id="act-send">${icon.send()}<span>Send</span></button>
         <button class="action" id="act-receive">${icon.receive()}<span>Receive</span></button>
+        <button class="action soon" id="act-swap" aria-disabled="true" title="Swap is coming soon">${icon.swap()}<span>Swap</span><em class="soon-pill">Soon</em></button>
         <button class="action" id="act-explorer" ${explorerAddressUrl ? "" : "disabled"}>${icon.explorer()}<span>Explorer</span></button>
       </div>
       ${
@@ -1130,7 +1136,7 @@ function renderHome(ctx: Ctx) {
       <div class="pad" style="margin-bottom:16px">
         <div class="card price-card" id="acf-price-card">
           <div class="row" style="gap:14px;align-items:flex-start">
-            <span class="acf-tile">ACF</span>
+            <img class="acf-tile acf-logo" src="${ACF_LOGO}" alt="ACF" />
             <span class="grow">
               <div class="price-label">ACF price <span class="live"><span class="live-dot"></span>Live</span></div>
               <div class="price-value" id="acf-price"><span class="spinner" style="display:inline-block;width:16px;height:16px"></span></div>
@@ -1179,6 +1185,7 @@ function renderHome(ctx: Ctx) {
     go("send");
   });
   $("#act-receive").addEventListener("click", () => go("receive"));
+  $("#act-swap").addEventListener("click", () => toast("Swap is coming soon"));
   $("#act-explorer").addEventListener("click", () => explorerAddressUrl && window.open(explorerAddressUrl, "_blank"));
   document.querySelector("#backup-now")?.addEventListener("click", () => go("unlock-backup"));
   document.querySelector("#import-toggle")?.addEventListener("click", () => {
@@ -1271,16 +1278,26 @@ function renderHome(ctx: Ctx) {
     }
     if (my !== seq) return;
     const native = balances.find((b) => b.address === null);
-    $("#total").innerHTML = native
-      ? `${esc(formatAmount(native.formatted, 4))}<span class="sym">${esc(native.symbol)}</span>`
-      : `0<span class="sym">${esc(network.nativeSymbol)}</span>`;
+    const priceOf = (b: TokenBalance) => (b.address ? prices[b.address.toLowerCase()] : prices.native);
+    // With a native-coin price (mainnets), the headline is the USD total of everything priced, like MetaMask.
+    if (prices.native) {
+      const total = balances.reduce((sum, b) => {
+        const p = priceOf(b);
+        return p ? sum + parseUnits(usdValue(b.raw, b.decimals, p), 18) : sum;
+      }, 0n);
+      $("#total").innerHTML = esc(formatUsd(formatUnits(total, 18)));
+    } else {
+      $("#total").innerHTML = native
+        ? `${esc(formatAmount(native.formatted, 4))}<span class="sym">${esc(native.symbol)}</span>`
+        : `0<span class="sym">${esc(network.nativeSymbol)}</span>`;
+    }
     $("#balances").innerHTML = balances
       .map((b) => {
-        const price = b.address ? prices[b.address.toLowerCase()] : undefined;
+        const price = priceOf(b);
         const amount = `${formatAmount(b.formatted, 6)} ${b.symbol}`;
-        return `<div class="list-item">
-          ${tokenIcon(b.symbol, network.name)}
-          <span class="grow"><div class="primary ellipsis">${esc(b.symbol)}</div><div class="secondary ellipsis">${esc(price ? formatUsd(price, 4) : b.name)}</div></span>
+        return `<div class="list-item clickable" data-token="${esc(b.address ?? "")}" role="button" tabindex="0" title="${esc(b.symbol)} details">
+          ${tokenIcon(b.symbol, network.name, tokenLogo(network.chainId, b.address))}
+          <span class="grow"><div class="primary ellipsis">${esc(b.symbol)}</div><div class="secondary ellipsis">${esc(price ? priceLabel(price) : b.name)}</div></span>
           ${
             price
               ? `<span class="end"><div class="primary">${esc(formatUsd(usdValue(b.raw, b.decimals, price)))}</div><div class="secondary">${esc(amount)}</div></span>`
@@ -1289,8 +1306,25 @@ function renderHome(ctx: Ctx) {
         </div>`;
       })
       .join("");
+    bindTokenRows();
   })();
 }
+
+/** Home token rows open the token detail screen. */
+function bindTokenRows() {
+  document.querySelectorAll<HTMLElement>("#balances [data-token]").forEach((row) => {
+    const open = () => {
+      detailToken = row.dataset.token ?? "";
+      txFilter = "all";
+      go("token");
+    };
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open()));
+  });
+}
+
+/** Unit price for a list row: cents for coins worth $1 or more, 4 decimals below that (e.g. POL). */
+const priceLabel = (price: string) => formatUsd(price, Number(price) >= 1 ? 2 : 4);
 
 /** Home balance + single BTC row for the shown Bitcoin network. */
 async function loadBtcHome(n: BtcNetworkConfig, address: string | null) {
@@ -1302,16 +1336,23 @@ async function loadBtcHome(n: BtcNetworkConfig, address: string | null) {
     return;
   }
   try {
-    const b = await api.getBtcBalance(undefined, n.id);
+    // Testnet coins have no value, so only mainnet BTC gets a price.
+    const [b, price] = await Promise.all([
+      api.getBtcBalance(undefined, n.id),
+      n.testnet ? Promise.resolve(undefined) : api.getCoinPrices().then((p) => p.BTC?.price).catch(() => undefined),
+    ]);
     if (my !== seq) return;
-    $("#total").innerHTML = `${esc(formatAmount(b.formatted, 8))}<span class="sym">${esc(b.symbol)}</span>`;
+    const usd = price ? formatUsd(usdValue(b.total, n.decimals, price)) : null;
+    const amount = `${formatAmount(b.formatted, 8)} ${b.symbol}`;
+    $("#total").innerHTML = usd ? esc(usd) : `${esc(formatAmount(b.formatted, 8))}<span class="sym">${esc(b.symbol)}</span>`;
     const pending = BigInt(b.unconfirmed);
-    $("#balances").innerHTML = `<div class="list-item">
+    const pendingText = pending !== 0n ? `${pending > 0n ? "+" : ""}${formatAmount(formatUnits(pending, 8), 8)} pending` : "";
+    $("#balances").innerHTML = `<div class="list-item clickable" data-token="" role="button" tabindex="0" title="${esc(b.symbol)} details">
         ${btcIcon(n, 40)}
-        <span class="grow"><div class="primary">${esc(b.symbol)}</div><div class="secondary">${esc(n.name)}</div></span>
-        <span class="end"><div class="primary">${esc(formatAmount(b.formatted, 8))}</div>
-          <div class="secondary">${pending !== 0n ? `${pending > 0n ? "+" : ""}${esc(formatAmount(formatUnits(pending, 8), 8))} pending` : esc(b.symbol)}</div></span>
+        <span class="grow"><div class="primary">${esc(b.symbol)}</div><div class="secondary">${esc(pendingText || (price ? priceLabel(price) : n.name))}</div></span>
+        <span class="end"><div class="primary">${esc(usd ?? formatAmount(b.formatted, 8))}</div><div class="secondary">${esc(usd ? amount : b.symbol)}</div></span>
       </div>`;
+    bindTokenRows();
   } catch (err) {
     if (my !== seq) return;
     $("#total").innerHTML = `<span class="muted" style="font-size:20px">Unavailable</span>`;
@@ -1345,7 +1386,12 @@ async function renderSendBtc(ctx: Ctx) {
     </div>`;
     const reset = () => ((btcForm = { to: "", amount: "", max: false }), (btcStep = "form"));
     $("#done-home").addEventListener("click", () => (reset(), go("home")));
-    $("#done-activity").addEventListener("click", () => (reset(), go("activity")));
+    $("#done-activity").addEventListener("click", () => {
+      reset();
+      detailToken = "";
+      txFilter = "all";
+      go("token");
+    });
     return;
   }
 
@@ -2173,7 +2219,7 @@ function renderSendDone(ctx: Ctx) {
     <div class="scroll"><div class="hero" style="padding-top:72px">
       <div class="tx-icon" style="width:64px;height:64px;background:#143a24;color:var(--ok)">${icon.check(32)}</div>
       <h1>Transaction sent</h1>
-      <p>It will show as confirmed in Activity once the network includes it.</p>
+      <p>It will show as confirmed in the token's transactions once the network includes it.</p>
       <p class="mono" style="margin-top:6px">${shortAddress(sentHash)}</p>
       ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">View on block explorer</a>` : ""}
     </div></div>
@@ -2187,7 +2233,12 @@ function renderSendDone(ctx: Ctx) {
     sendStep = "form";
   };
   $("#done-home").addEventListener("click", () => (reset(), go("home")));
-  $("#done-activity").addEventListener("click", () => (reset(), go("activity")));
+  $("#done-activity").addEventListener("click", () => {
+    detailToken = sendForm.token;
+    txFilter = "all";
+    reset();
+    go("token");
+  });
 }
 
 // ====================================================================== receive
@@ -2291,55 +2342,285 @@ function qrDialog(accountName: string, n: ReceiveEntry) {
   overlay.querySelector("#qr-explorer")?.addEventListener("click", () => window.open(explorer!, "_blank"));
 }
 
-// ====================================================================== activity
+// ====================================================================== explore
 
-function renderActivity(ctx: Ctx) {
-  const { account, network } = ctx;
+/** Networks with token security reports, and CertiK's name for each (it doesn't accept chain ids). */
+const AUDIT_CHAINS: Record<number, { name: string; certik: string }> = {
+  1: { name: "Ethereum", certik: "eth" },
+  56: { name: "BNB Chain", certik: "bsc" },
+  137: { name: "Polygon", certik: "polygon" },
+};
+const isContract = (a: string) => /^0x[0-9a-fA-F]{40}$/.test(a);
+const AUDIT_PROVIDERS = {
+  goplus: {
+    name: "GoPlus",
+    product: "Token Security Detection",
+    logo: "G+",
+    url: (chainId: number, token: string) => `https://console.gopluslabs.io/token-security/${chainId}/${token.toLowerCase()}`,
+  },
+  certik: {
+    name: "CertiK",
+    product: "Skynet Token Scan",
+    logo: "C",
+    url: (chainId: number, token: string) => `https://skynet.certik.com/tools/token-scan/${AUDIT_CHAINS[chainId]!.certik}/${token.toLowerCase()}`,
+  },
+} as const;
+
+function renderExplore(ctx: Ctx) {
+  const where = ctx.btc ? null : AUDIT_CHAINS[ctx.network.chainId];
+  const card = (id: string, svg: string, title: string, sub: string, soon = false) =>
+    `<button class="explore-card ${soon ? "soon" : ""}" id="${id}" ${soon ? 'aria-disabled="true"' : ""}>
+      <span class="ex-icon">${svg}</span>
+      <span class="grow"><div class="primary">${title}</div><div class="secondary">${sub}</div></span>
+      ${soon ? `<em class="soon-pill static">Soon</em>` : icon.chevronRight()}
+    </button>`;
   app.innerHTML = `<div class="screen">
-    ${titleBar("Activity")}
-    <div class="toolbar">${networkChip(shownName(ctx))}</div>
-    <div class="scroll" id="activity"><div class="empty"><span class="spinner" style="margin:0 auto"></span></div></div>
-    ${bottomNav("activity")}
+    ${titleBar("Explore")}
+    <div class="scroll"><div class="pad stack" style="padding-top:16px">
+      ${card("ex-audit", icon.shield(24), "Audit", where ? `Check a token's contract on ${where.name} with GoPlus or CertiK` : "Check a token's contract with GoPlus or CertiK")}
+      ${card("ex-gamify", icon.gamepad(24), "Gamify", "Earn rewards as you use PIKS", true)}
+      ${card("ex-rwa", icon.building(24), "RWA", "Real-world assets", true)}
+    </div></div>
+    ${bottomNav("explore")}
   </div>`;
   bindNav();
-  $("#network-chip").addEventListener("click", () => networkSheet(ctx));
+  $("#ex-audit").addEventListener("click", () => void auditSheet(ctx));
+  $("#ex-rwa").addEventListener("click", () => toast("RWA is coming soon"));
+  $("#ex-gamify").addEventListener("click", () => toast("Gamify is coming soon"));
+}
 
-  const my = seq;
-  if (ctx.btc) {
-    const n = ctx.btc;
-    if (!account.btc?.[n.id]) {
-      $("#activity").innerHTML = `<div class="empty small">This account was imported with a private key, so it has no Bitcoin address.</div>`;
-      return;
-    }
-    void api
-      .getBtcActivity(undefined, n.id)
-      .then((items) => {
-        if (my !== seq) return;
-        $("#activity").innerHTML = items.length
-          ? items.slice(0, 50).map((t) => btcActivityRow(t, n)).join("")
-          : `<div class="empty">${icon.activity(40)}<div>No transactions yet on ${esc(n.name)}</div></div>`;
-      })
-      .catch((err) => my === seq && ($("#activity").innerHTML = `<div class="empty error">${esc((err as Error).message)}</div>`));
+/**
+ * Audit: open a token's GoPlus or CertiK report in a new tab. From Explore the user picks the
+ * token; from a token's More menu (`lock`) it is that token, so only the two options show.
+ */
+async function auditSheet(ctx: Ctx, preset = "", lock = false) {
+  const chain = ctx.btc ? null : AUDIT_CHAINS[ctx.network.chainId];
+  if (!chain) {
+    openSheet(
+      "Audit",
+      `<div class="empty">${icon.shield(40)}<div>Token audits are available on Ethereum, BNB Chain and Polygon.</div>
+       <div class="small" style="margin-top:6px">Switch to one of those networks to audit its tokens.</div></div>`,
+    );
     return;
   }
-  const load = async () => {
-    let items: TxRecord[];
-    try {
-      items = await api.getActivity(account.address);
-    } catch (err) {
-      if (my === seq) $("#activity").innerHTML = `<div class="empty error">${esc((err as Error).message)}</div>`;
-      return;
-    }
-    if (my !== seq) return;
-    $("#activity").innerHTML = items.length
-      ? items.slice(0, 50).map((r) => activityRow(r, network)).join("") +
-        `<p class="muted small center pad" style="padding-top:12px;padding-bottom:16px">Incoming transfers will be listed once a history provider is connected.</p>`
-      : `<div class="empty">${icon.activity(40)}<div>No transactions yet on ${esc(network.name)}</div></div>`;
+  const tokens = (await api.getTokens().catch(() => [] as Token[])).filter((t) => isContract(t.address));
+  if (!tokens.length) {
+    openSheet(
+      "Audit",
+      `<div class="empty">${icon.shield(40)}<div>No tokens on ${esc(chain.name)} to audit yet.</div>
+       <div class="small" style="margin-top:6px">Import a token on Home, then audit it here.</div></div>`,
+    );
+    return;
+  }
+  const selected =
+    tokens.find((t) => t.address.toLowerCase() === preset.toLowerCase()) ?? tokens.find((t) => t.symbol === "ACF") ?? tokens[0]!;
+  const provider = (key: keyof typeof AUDIT_PROVIDERS) => {
+    const pr = AUDIT_PROVIDERS[key];
+    return `<button class="list-item" data-audit="${key}">
+      <span class="provider-logo ${key}">${pr.logo}</span>
+      <span class="grow"><div class="primary">${pr.name}</div><div class="secondary">${pr.product}</div></span>
+      ${icon.explorer(18)}
+    </button>`;
   };
-  void load().then(async () => {
-    // Pick up confirmations, then redraw if anything changed.
-    if ((await api.refreshPendingTransactions().catch(() => 0)) > 0 && my === seq) await load();
+  const tokenField = lock
+    ? `<div class="origin-card">${tokenIcon(selected.symbol, chain.name, tokenLogo(ctx.network.chainId, selected.address))}<span class="grow"><div style="font-weight:600">${esc(selected.symbol)}</div><div class="muted small">${esc(selected.name)} · ${esc(shortAddress(selected.address))}</div></span>
+         <input type="hidden" id="audit-token" value="${esc(selected.address)}" /></div>`
+    : `<label class="field"><span>Token on ${esc(chain.name)}</span>
+         <select class="input" id="audit-token">${tokens
+           .map((t) => `<option value="${esc(t.address)}" ${t.address === selected.address ? "selected" : ""}>${esc(t.symbol)} · ${esc(shortAddress(t.address))}</option>`)
+           .join("")}</select></label>`;
+  const sheet = openSheet(
+    lock ? `Audit ${selected.symbol}` : "Audit",
+    `<div class="pad stack" style="padding-bottom:8px">${tokenField}</div>
+     <div class="list-label">Open the security report on</div>
+     ${provider("goplus")}${provider("certik")}
+     <p class="muted small pad">Reports come from independent third parties and open in a new tab. They help spot risks but don't guarantee a token is safe.</p>`,
+  );
+  sheet.querySelectorAll<HTMLElement>("[data-audit]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const token = sheet.querySelector<HTMLSelectElement>("#audit-token")!.value;
+      if (!isContract(token)) return;
+      const url = AUDIT_PROVIDERS[b.dataset.audit as keyof typeof AUDIT_PROVIDERS].url(ctx.network.chainId, token);
+      window.open(url, "_blank", "noopener");
+    }),
+  );
+}
+
+// ====================================================================== token detail
+
+/** Token shown on the detail screen: "" = the native coin (or BTC while Bitcoin is shown), else the token address. */
+let detailToken = "";
+let txFilter: "all" | "in" | "out" | "pending" = "all";
+
+/** SafePal-style token screen: balance and price, actions, and this token's transactions. */
+async function renderTokenDetail(ctx: Ctx) {
+  const { account, network, btc } = ctx;
+  const my = seq;
+  const evmExplorer = network.explorerUrl?.replace(/\/$/, "") ?? null;
+
+  let symbol: string;
+  let subtitle: string;
+  let bigIcon: string;
+  let amount: string;
+  let usdLine = "";
+  let ownAddress: string;
+  let addressExplorer: string | null;
+  let contract: string | null = null;
+
+  if (btc) {
+    const address = account.btc?.[btc.id];
+    if (!address) return go("home");
+    const [b, price] = await Promise.all([
+      api.getBtcBalance(undefined, btc.id).catch(() => null),
+      btc.testnet ? Promise.resolve(undefined) : api.getCoinPrices().then((p) => p.BTC?.price).catch(() => undefined),
+    ]);
+    if (my !== seq) return;
+    symbol = btc.symbol;
+    subtitle = btc.name;
+    bigIcon = btcIcon(btc, 56);
+    amount = b ? formatAmount(b.formatted, 8) : "—";
+    if (b && price) usdLine = `${formatUsd(usdValue(b.total, btc.decimals, price))} | ${priceLabel(price)}`;
+    ownAddress = address;
+    addressExplorer = `${btc.explorerUrl}/address/${address}`;
+  } else {
+    const [balances, prices] = await Promise.all([
+      api.getBalances(account.address).catch(() => [] as TokenBalance[]),
+      api.getPrices().catch(() => ({}) as Record<string, string>),
+    ]);
+    if (my !== seq) return;
+    const b = balances.find((x) => (x.address ?? "").toLowerCase() === detailToken.toLowerCase());
+    if (!b) return go("home");
+    const price = b.address ? prices[b.address.toLowerCase()] : prices.native;
+    symbol = b.symbol;
+    subtitle = b.address ? `${b.name} · ${network.name}` : network.name;
+    bigIcon = b.address ? `<span class="td-token-icon">${tokenIcon(b.symbol, network.name, tokenLogo(network.chainId, b.address))}</span>` : networkIcon(network, 56);
+    amount = formatAmount(b.formatted, 6);
+    if (price) usdLine = `${formatUsd(usdValue(b.raw, b.decimals, price))} | ${priceLabel(price)}`;
+    ownAddress = account.address;
+    contract = b.address;
+    addressExplorer = evmExplorer ? `${evmExplorer}/address/${account.address}` : null;
+  }
+
+  const filters: [typeof txFilter, string][] = [
+    ["all", "All"],
+    ["in", "Receive"],
+    ["out", "Send"],
+    ["pending", "Pending"],
+  ];
+  app.innerHTML = `<div class="screen">
+    <div class="titlebar">
+      <button class="icon-btn" id="back" title="Back">${icon.back()}</button>
+      <h1>${esc(symbol)}<span class="title-sub">${esc(subtitle)}</span></h1>
+      <button class="icon-btn" id="td-refresh" title="Refresh">${icon.refresh(20)}</button>
+    </div>
+    <div class="scroll">
+      <div class="td-account">${btc ? btcIcon(btc, 22) : avatar(account.address, 22)}<span class="ellipsis">${esc(account.name)} | ${shortAddress(ownAddress)}</span>
+        <button class="icon-btn td-copy" id="td-copy" title="Copy address">${icon.copy(16)}</button></div>
+      <div class="td-head">${bigIcon}<div class="grow"><div class="td-amount">${esc(amount)}</div><div class="td-usd">${esc(usdLine || symbol)}</div></div></div>
+      <div class="round-actions">
+        <button class="round-action" id="td-send"><span class="ra-icon">${icon.send()}</span><span>Send</span></button>
+        <button class="round-action" id="td-receive"><span class="ra-icon">${icon.receive()}</span><span>Receive</span></button>
+        <button class="round-action soon" id="td-swap" aria-disabled="true" title="Swap is coming soon"><span class="ra-icon">${icon.swap()}<em class="soon-pill">Soon</em></span><span>Swap</span></button>
+        <button class="round-action" id="td-more"><span class="ra-icon">${icon.menu()}</span><span>More</span></button>
+      </div>
+      <h2 class="td-section">Transactions</h2>
+      <div class="filter-row">${filters
+        .map(([f, label]) => `<button class="filter-chip ${txFilter === f ? "active" : ""}" data-filter="${f}">${label}</button>`)
+        .join("")}</div>
+      <div id="td-txs"><div class="empty"><span class="spinner" style="margin:0 auto"></span></div></div>
+    </div>
+  </div>`;
+
+  $("#back").addEventListener("click", () => go("home"));
+  $("#td-refresh").addEventListener("click", () => void render());
+  $("#td-copy").addEventListener("click", () => copy(ownAddress, "Address copied"));
+  $("#td-send").addEventListener("click", () => {
+    if (btc) {
+      btcForm = { to: "", amount: "", max: false };
+      btcStep = "form";
+    } else {
+      sendForm = { to: "", amount: "", token: contract ?? "", max: false };
+      sendStep = "form";
+      gasChoice = { level: "market" };
+    }
+    go("send");
   });
+  $("#td-receive").addEventListener("click", () => go("receive"));
+  $("#td-swap").addEventListener("click", () => toast("Swap is coming soon"));
+  $("#td-more").addEventListener("click", () => tokenMoreSheet(ctx, { symbol, contract, addressExplorer }));
+  document.querySelectorAll<HTMLElement>("[data-filter]").forEach((b) =>
+    b.addEventListener("click", () => {
+      txFilter = b.dataset.filter as typeof txFilter;
+      document.querySelectorAll<HTMLElement>("[data-filter]").forEach((x) => x.classList.toggle("active", x === b));
+      void loadTxs();
+    }),
+  );
+
+  const empty = () =>
+    `<div class="empty">${icon.search(36)}<div>No transactions</div>${
+      addressExplorer ? `<button class="link-btn" id="td-explorer" style="margin-top:12px">View my address on block explorer</button>` : ""
+    }</div>`;
+  const show = (html: string) => {
+    const box = document.querySelector<HTMLElement>("#td-txs");
+    if (!box || my !== seq) return;
+    box.innerHTML = html;
+    box.querySelector("#td-explorer")?.addEventListener("click", () => addressExplorer && window.open(addressExplorer, "_blank"));
+  };
+
+  let evmItems: TxRecord[] | null = null;
+  let btcItems: BtcTx[] | null = null;
+  const loadTxs = async () => {
+    try {
+      if (btc) {
+        btcItems ??= await api.getBtcActivity(undefined, btc.id);
+        const items = btcItems.filter((t) =>
+          txFilter === "all" ? true : txFilter === "pending" ? t.status === "pending" : txFilter === "in" ? t.direction === "in" : t.direction !== "in",
+        );
+        show(items.length ? items.slice(0, 50).map((t) => btcActivityRow(t, btc)).join("") : empty());
+      } else {
+        evmItems ??= (await api.getActivity(account.address)).filter((r) => (r.token ?? "").toLowerCase() === (contract ?? "").toLowerCase());
+        const items = evmItems.filter((r) =>
+          txFilter === "all" ? true : txFilter === "pending" ? r.status === "pending" : txFilter === "in" ? r.direction === "in" : r.direction !== "in",
+        );
+        show(
+          (items.length ? items.slice(0, 50).map((r) => activityRow(r, network)).join("") : empty()) +
+            `<p class="muted small center pad" style="padding-top:4px;padding-bottom:16px">Incoming transfers will be listed once a history provider is connected.</p>`,
+        );
+      }
+    } catch (err) {
+      show(`<div class="empty error">${esc((err as Error).message)}</div>`);
+    }
+  };
+  await loadTxs();
+  // Pick up confirmations of pending EVM sends, then redraw if anything changed.
+  if (!btc && (await api.refreshPendingTransactions().catch(() => 0)) > 0 && my === seq) {
+    evmItems = null;
+    await loadTxs();
+  }
+}
+
+/** Token screen → More: Audit this token (GoPlus / CertiK) and view the address on the blockchain explorer. */
+function tokenMoreSheet(ctx: Ctx, t: { symbol: string; contract: string | null; addressExplorer: string | null }) {
+  const row = (id: string, svg: string, title: string, sub: string) =>
+    `<button class="list-item" id="${id}"><span class="tx-icon">${svg}</span><span class="grow"><div class="primary">${title}</div><div class="secondary">${sub}</div></span>${icon.chevronRight()}</button>`;
+  // Why this token can't be audited, if it can't (shown instead of opening the sheet).
+  const noAudit =
+    ctx.btc || !t.contract
+      ? `${t.symbol} is a native coin, so it has no token contract to audit`
+      : !AUDIT_CHAINS[ctx.network.chainId]
+        ? "Audits are available on Ethereum, BNB Chain and Polygon"
+        : "";
+  const sheet = openSheet(
+    t.symbol,
+    `${row("more-audit", icon.shield(22), "Audit", noAudit ? esc(noAudit) : `Check ${esc(t.symbol)} with GoPlus or CertiK`)}
+     ${t.addressExplorer ? row("more-explorer", icon.explorer(20), "View on blockchain explorer", "Your address and its transactions") : ""}`,
+  );
+  if (noAudit) sheet.querySelector("#more-audit")!.classList.add("muted-row");
+  sheet.querySelector("#more-audit")!.addEventListener("click", () => {
+    if (noAudit) return toast(noAudit);
+    void auditSheet(ctx, t.contract!, true); // replaces this sheet
+  });
+  sheet.querySelector("#more-explorer")?.addEventListener("click", () => window.open(t.addressExplorer!, "_blank"));
 }
 
 function btcActivityRow(t: BtcTx, n: BtcNetworkConfig): string {
@@ -2489,7 +2770,7 @@ function renderSettings(ctx: Ctx) {
       ${item("set-lock", icon.lock(), "Lock wallet", "Auto-locks after 15 minutes idle")}
       <div class="list-label">Danger zone</div>
       ${item("set-reset", icon.trash(), "Reset wallet", "Delete this wallet from the browser", true)}
-      <p class="muted small center" style="padding:16px">ACF Wallet 0.1.0</p>
+      <p class="muted small center" style="padding:16px">PIKS 0.1.0</p>
     </div>
     ${bottomNav("settings")}
   </div>`;
@@ -2603,7 +2884,8 @@ function renderSettings(ctx: Ctx) {
 /** Screens that can be reopened; secret or import screens reopen on their safe parent screen. */
 const RESTORE_AS: Partial<Record<View, View>> = {
   home: "home",
-  activity: "activity",
+  explore: "explore",
+  token: "token",
   sites: "sites",
   settings: "settings",
   send: "send",
@@ -2629,6 +2911,7 @@ interface Draft {
   btcStep: "form" | "review";
   gasChoice: typeof gasChoice;
   detailsAddress: string;
+  detailToken?: string;
 }
 
 let draftTimer: number | undefined;
@@ -2656,6 +2939,7 @@ async function writeDraft() {
     btcStep: btcStep === "review" && !finished ? "review" : "form",
     gasChoice,
     detailsAddress,
+    detailToken,
   };
   await browser.storage.session.set({ [DRAFT_KEY]: d }).catch(() => {});
 }
@@ -2676,6 +2960,7 @@ async function restoreDraft() {
     btcStep = d.btcStep;
     gasChoice = d.gasChoice ?? gasChoice;
     detailsAddress = d.detailsAddress ?? "";
+    detailToken = d.detailToken ?? "";
   } catch {
     // No draft (or storage unavailable): start on Home.
   }

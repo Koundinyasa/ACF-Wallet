@@ -46,7 +46,7 @@ export function passkeyProviderHint(): string {
   return `Try again and save it to ${gpm}or a password manager that supports it (like 1Password).`;
 }
 
-const unsupportedHere = () => `ACF Wallet can't use passkeys saved here. ${passkeyProviderHint()}`;
+const unsupportedHere = () => `PIKS can't use passkeys saved here. ${passkeyProviderHint()}`;
 
 /** True when this browser + device can do passkey unlock with PRF (MetaMask's capability check). */
 export async function passkeySupported(): Promise<boolean> {

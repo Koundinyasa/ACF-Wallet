@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "ACF Wallet Chrome extension (Manifest V3). Logic lives in @acf/core; this app is the shell.",
+  "description": "PIKS Chrome extension (Manifest V3). Logic lives in @acf/core; this app is the shell.",
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",

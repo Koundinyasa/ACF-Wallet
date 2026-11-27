@@ -42,6 +42,7 @@ import { TransactionController } from "./tx/transaction-controller";
 import type {
   AcfPrice,
   AddressNetwork,
+  CoinPrices,
   Contact,
   ContactInput,
   RecentRecipient,
@@ -391,7 +392,7 @@ export class AcfWallet implements WalletApi {
     const prfSalt = bytesToB64url(randomBytes(32));
     const getChallenge = this.newChallenge("setup-get", { prfSalt });
     const createChallenge = this.newChallenge("setup-create", { prfSalt, pair: getChallenge });
-    return { rpName: "ACF Wallet", userName: "ACF Wallet", userId: bytesToB64url(randomBytes(16)), createChallenge, getChallenge, prfSalt };
+    return { rpName: "PIKS", userName: "PIKS", userId: bytesToB64url(randomBytes(16)), createChallenge, getChallenge, prfSalt };
   }
 
   /**
@@ -805,6 +806,10 @@ export class AcfWallet implements WalletApi {
   /** USD prices for tokens on the current network, keyed by lowercase token address. */
   async getPrices(): Promise<Record<string, string>> {
     return this.prices.prices(this.networks.chainId);
+  }
+
+  async getCoinPrices(): Promise<CoinPrices> {
+    return this.prices.coinPrices();
   }
 
   async importToken(address: string): Promise<Token> {
