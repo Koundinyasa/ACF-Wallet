@@ -1,4 +1,4 @@
-import type { PasskeyAssertion } from "@acf/core";
+import type { PasskeyAssertion, WalletState } from "@acf/core";
 import { api } from "./api-client";
 import { viewMode } from "./view-mode";
 
@@ -29,6 +29,18 @@ export const passkeyOs: Os = (() => {
 
 /** "Windows Hello" on Windows, "Touch ID" on Macs, "biometrics" elsewhere (like MetaMask). */
 export const biometricName = passkeyOs === "windows" ? "Windows Hello" : passkeyOs === "macos" ? "Touch ID" : "biometrics";
+
+/**
+ * What the screens need to know about biometric unlock. The mobile app has its own version of
+ * this module (apps/mobile/src/host/passkey-client.ts) backed by the phone's fingerprint sensor.
+ */
+export const biometricEnabled = (s: WalletState): boolean => s.passkeyUnlock;
+export const disableBiometricUnlock = (): Promise<void> => api.disablePasskeyUnlock();
+export const biometricText = {
+  setupIntro: `Enter your password to set up ${biometricName}. You'll be asked to use ${biometricName} twice: once to create a passkey for PIKS, once to confirm it.`,
+  setupNote: "The passkey only works in this browser on this device. Your password and recovery phrase keep working.",
+  unavailable: `${biometricName} unlock isn't available in this browser or on this device.`,
+};
 
 /** Brave has no Google Password Manager, so don't suggest it there. */
 const isBrave = typeof (navigator as unknown as { brave?: unknown }).brave !== "undefined";

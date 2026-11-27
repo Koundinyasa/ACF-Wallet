@@ -1,0 +1,255 @@
+/*
+ * PIKS mobile design, on top of the shared screens and theme (apps/extension/lib/theme.css).
+ * Everything here is scoped to `body.mobile`, so the extension is unaffected.
+ *
+ * Look: black with a soft glow of the logo's colours, the logo gradient (cyan -> blue -> violet)
+ * on primary actions, rounded cards, and a floating bottom bar.
+ *
+ * Specificity: `body.mobile :where(.x)` overrides the theme's `.x` but not its variants
+ * (`.btn.secondary`, `.input.invalid`...), which are restyled explicitly where needed.
+ */
+
+/* ======================================================================= tokens */
+body.mobile {
+  --bg: #000;
+  --surface: #0f1118;
+  --surface-2: #171a24;
+  --surface-3: #232736;
+  --line: rgba(255, 255, 255, .07);
+  --line-strong: rgba(255, 255, 255, .12);
+  --text: #f5f7ff;
+  --muted: #9097ab;
+  --faint: #5f6579;
+  --accent: #5aa2ff;
+  --accent-ink: #fff;
+  --radius: 20px;
+  --grad: linear-gradient(135deg, #12d6ff 0%, #2f6bff 50%, #9a45ff 100%);
+  --grad-text: linear-gradient(120deg, #8ae8ff 0%, #9fb6ff 50%, #d0a6ff 100%);
+  --grad-soft: linear-gradient(135deg, rgba(18, 214, 255, .14) 0%, rgba(47, 107, 255, .12) 50%, rgba(154, 69, 255, .18) 100%);
+  --glow: 0 10px 28px rgba(47, 107, 255, .35);
+  --glass: rgba(16, 18, 26, .82);
+
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+}
+
+/* ======================================================================= page */
+html:has(body.mobile) { height: 100%; overscroll-behavior: none; background: #000; }
+
+body.mobile {
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  font-family: Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 15px;
+  background:
+    radial-gradient(90% 38% at 0% 0%, rgba(47, 107, 255, .16), transparent 70%),
+    radial-gradient(80% 34% at 100% 0%, rgba(154, 69, 255, .14), transparent 70%),
+    #000;
+}
+
+/* Text people need to select or copy stays selectable. */
+body.mobile :is(input, textarea, .mono, .addr-full, .address-box, .key-box, pre.data) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* The app draws edge to edge: keep clear of the status bar, display cutout and gesture bar. */
+body.mobile #app { padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
+
+body.mobile :is(.amount, .price-value, .td-amount, .send-amount, .list-item .end) { font-variant-numeric: tabular-nums; }
+
+/* ======================================================================= headers */
+body.mobile .topbar { align-items: center; padding: 10px 16px 12px 20px; border-bottom: 0; }
+body.mobile .account-btn { font-size: 19px; font-weight: 700; letter-spacing: -.01em; max-width: 230px; }
+body.mobile .address-pill {
+  margin-top: 6px; padding: 4px 10px 4px 4px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--muted);
+}
+body.mobile .topbar .icon-btn { background: var(--surface-2); border: 1px solid var(--line); border-radius: 50%; }
+
+body.mobile .titlebar { padding: 8px 10px; border-bottom: 0; }
+body.mobile .titlebar h1 { font-size: 17px; font-weight: 700; }
+body.mobile .titlebar #back { background: var(--surface-2); border: 1px solid var(--line); border-radius: 50%; width: 40px; height: 40px; margin: 2px; }
+
+/* ======================================================================= home: balance + actions */
+body.mobile .balance {
+  position: relative; overflow: hidden; margin: 6px 16px 0; padding: 24px 22px 22px;
+  border-radius: 26px; border: 1px solid var(--line-strong);
+  background: var(--grad-soft), var(--surface);
+}
+body.mobile .balance::after {
+  content: ""; position: absolute; right: -60px; top: -70px; width: 200px; height: 200px; border-radius: 50%;
+  background: var(--grad); opacity: .22; filter: blur(48px); pointer-events: none;
+}
+body.mobile .balance .amount { position: relative; font-size: 38px; font-weight: 800; letter-spacing: -.03em; }
+body.mobile .balance .amount .sym { font-size: 20px; }
+body.mobile .balance .sub { position: relative; margin-top: 8px; font-size: 14px; }
+
+body.mobile .actions { gap: 4px; padding: 20px 12px 8px; }
+body.mobile .action {
+  gap: 9px; padding: 0; background: none; border-radius: 0; color: var(--text); font-size: 13px; font-weight: 600;
+}
+body.mobile .action:hover:not(:disabled) { background: none; }
+body.mobile .action svg {
+  box-sizing: content-box; width: 22px; height: 22px; padding: 17px; border-radius: 50%;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+/* Send and Receive: the main actions, in the brand gradient. */
+body.mobile :is(#act-send, #act-receive) svg { background: var(--grad); border-color: transparent; color: #fff; box-shadow: var(--glow); }
+body.mobile .action.soon { color: var(--faint); }
+body.mobile .action.soon svg { opacity: .55; }
+body.mobile .soon-pill { top: -4px; right: 6px; background: var(--surface-3); color: var(--muted); }
+
+/* ======================================================================= cards */
+body.mobile :where(.card, .kv, .detail-card, .key-card, .origin-card, .option-card, .explore-card, .check-row) {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+body.mobile :where(.card) { background: var(--surface); padding: 18px; }
+body.mobile .card.warn { background: linear-gradient(135deg, rgba(251, 191, 36, .12), rgba(251, 191, 36, .04)), var(--surface); border-color: rgba(251, 191, 36, .25); }
+body.mobile .range-tabs { background: rgba(0, 0, 0, .5); border-radius: 14px; }
+body.mobile .range-tab.active { background: var(--surface-3); }
+body.mobile :is(.explore-card:not(.soon) .ex-icon, .acf-tile:not(img)) { background: var(--grad); }
+body.mobile .option-icon { background: var(--grad-soft), var(--surface-2); color: var(--accent); }
+
+/* ======================================================================= tabs, chips, token list */
+body.mobile .tabs { border-bottom: 0; padding: 8px 20px 0; }
+body.mobile .tab { font-size: 17px; font-weight: 700; padding: 8px 0; border-bottom-width: 3px; }
+body.mobile .tab.active { border-image: var(--grad) 1; }
+body.mobile .toolbar { padding: 10px 16px 6px; }
+body.mobile .chip { background: var(--surface-2); border-color: var(--line); color: var(--text); }
+body.mobile .chip svg { color: var(--accent); }
+body.mobile .toolbar .icon-btn { background: var(--surface-2); border: 1px solid var(--line); border-radius: 50%; }
+
+body.mobile #balances {
+  margin: 6px 16px 20px; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 22px;
+}
+body.mobile #balances:empty { display: none; }
+body.mobile #balances .list-item { padding: 14px 16px; }
+body.mobile #balances .list-item + .list-item { border-top: 1px solid var(--line); }
+body.mobile .token-icon { width: 44px; height: 44px; background: var(--surface-3); }
+body.mobile .token-icon .chain-badge { border-color: var(--surface); background: var(--surface-3); }
+
+/* ======================================================================= lists (settings, menus) */
+body.mobile .list-label { padding: 20px 22px 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .09em; color: var(--faint); }
+body.mobile .list-label.attention-label { color: var(--bad); }
+
+/* Rows straight inside a screen become rounded cards with a gap between them. */
+body.mobile :is(.scroll > button.list-item, .scroll > label.list-item, #passkey-setting > .list-item) {
+  width: calc(100% - 32px); margin: 0 16px 8px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+}
+body.mobile .scroll > .list-item.attention-item { background: linear-gradient(135deg, rgba(255, 107, 107, .14), rgba(255, 107, 107, .05)), var(--surface); border-color: rgba(255, 107, 107, .25); }
+body.mobile .list-item .tx-icon, body.mobile .tx-icon { width: 42px; height: 42px; border-radius: 14px; background: var(--grad-soft), var(--surface-2); }
+body.mobile .list-item .primary { font-size: 15.5px; }
+body.mobile .list-item.selected { background: var(--grad-soft), var(--surface); }
+body.mobile .account-row.selected { box-shadow: inset 3px 0 0 #5aa2ff; }
+
+/* ======================================================================= bottom bar (floating) */
+body.mobile .bottom-nav {
+  gap: 4px; margin: 6px 14px 10px; padding: 6px;
+  background: var(--glass); border: 1px solid var(--line-strong); border-radius: 28px;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .55);
+}
+body.mobile .nav-btn { gap: 4px; padding: 9px 0 8px; border-radius: 22px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
+body.mobile .nav-btn.active { color: var(--text); background: var(--grad-soft); }
+body.mobile .nav-btn.active svg { color: #7cc2ff; }
+
+/* ======================================================================= forms */
+body.mobile :where(.input) {
+  padding: 15px 16px; background-color: var(--surface); border: 1px solid var(--line-strong); border-radius: 16px;
+  transition: border-color .15s, box-shadow .15s;
+}
+body.mobile .input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(90, 162, 255, .16); }
+body.mobile .input.invalid, body.mobile .input.invalid:focus { border-color: var(--bad); box-shadow: 0 0 0 4px rgba(255, 107, 107, .14); }
+body.mobile .field > span, body.mobile .field-head > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+body.mobile .search { background-color: var(--surface); border-color: var(--line-strong); }
+body.mobile .search:focus-within { border-color: var(--accent); }
+body.mobile .segmented { padding: 5px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+body.mobile .segmented button { padding: 11px 8px; border-radius: 12px; }
+body.mobile .segmented button.active { background: var(--grad-soft), var(--surface-3); color: var(--text); }
+body.mobile .switch:checked { background: var(--grad); }
+body.mobile .switch:checked::after { background: #fff; }
+body.mobile .check-row input { accent-color: #2f6bff; }
+body.mobile .words span { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+
+/* ======================================================================= buttons */
+body.mobile :where(.btn) {
+  border: 0; background: var(--grad); color: #fff; font-weight: 700; letter-spacing: .01em; box-shadow: var(--glow);
+}
+body.mobile .btn:disabled:not(.blocked) { background: var(--surface-3); color: var(--faint); box-shadow: none; opacity: 1; }
+body.mobile .btn.secondary { background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--text); box-shadow: none; }
+body.mobile .btn.soft { box-shadow: none; }
+body.mobile .btn.danger { background: rgba(255, 107, 107, .08); border: 1px solid rgba(255, 107, 107, .35); box-shadow: none; }
+body.mobile .btn.danger-solid, body.mobile .btn.sc-clear, body.mobile .btn.blocked { box-shadow: none; }
+body.mobile .footer { padding: 12px 16px 14px; border-top: 0; background: linear-gradient(to top, #000 60%, transparent); }
+body.mobile .link-btn, body.mobile a { color: var(--accent); }
+body.mobile .max-btn.active { background: var(--grad); border-color: transparent; color: #fff; }
+body.mobile .filter-chip.active { background: var(--grad); border-color: transparent; }
+
+/* ======================================================================= welcome + lock */
+body.mobile .hero { gap: 12px; }
+body.mobile .hero img.logo {
+  width: 104px; height: 104px; border-radius: 30px;
+  box-shadow: 0 0 0 1px var(--line-strong), 0 18px 60px rgba(47, 107, 255, .35), 0 0 90px rgba(154, 69, 255, .25);
+}
+body.mobile .hero h1 {
+  margin-top: 12px; font-size: 28px; font-weight: 800; letter-spacing: -.01em;
+  background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+body.mobile .hero p { font-size: 15px; line-height: 1.5; max-width: 330px; }
+body.mobile .page-title { font-size: 30px; font-weight: 800; }
+
+/* ======================================================================= sheets, dialogs, toasts */
+body.mobile .overlay { padding-top: var(--safe-top); background: rgba(0, 0, 0, .65); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+body.mobile .sheet {
+  position: relative; max-height: 88%; padding-bottom: var(--safe-bottom);
+  background: #0d0f15; border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 28px 28px 0 0;
+}
+body.mobile .sheet::before { content: ""; align-self: center; flex: none; width: 40px; height: 5px; margin-top: 8px; border-radius: 3px; background: var(--surface-3); }
+body.mobile .sheet.tall { height: 88%; }
+body.mobile .overlay.center { padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom)); }
+body.mobile .dialog { max-width: 440px; background: #0f1118; border-color: var(--line-strong); border-radius: 28px; }
+body.mobile .toast {
+  top: calc(16px + var(--safe-top)); padding: 10px 16px;
+  background: rgba(28, 31, 43, .94); color: var(--text); border: 1px solid var(--line-strong);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+body.mobile .spinner { border-color: var(--surface-3); border-top-color: var(--accent); }
+
+/* ======================================================================= touch */
+/* Touch targets of at least 44px. */
+body.mobile .icon-btn { width: 44px; height: 44px; }
+body.mobile .list-item { min-height: 56px; }
+body.mobile .btn { min-height: 52px; }
+body.mobile .btn.small { min-height: 40px; box-shadow: none; }
+body.mobile .range-tab { padding: 9px 0; }
+body.mobile .filter-chip { padding: 8px 16px; }
+
+/* 16px text in fields: readable, and keeps the WebView from zooming in on focus. */
+body.mobile :is(.input, select.input, textarea.input, .search input) { font-size: 16px; }
+body.mobile .amount-input { font-size: 28px; }
+
+/* Press feedback instead of hover. */
+@media (hover: none) {
+  body.mobile :is(button, a, .list-item, .check-row, .toggle-row):active { opacity: .75; }
+  body.mobile .btn:active:not(:disabled) { opacity: .9; transform: scale(.985); }
+  body.mobile .action:active svg { transform: scale(.94); }
+}
+
+/* ======================================================================= wider screens */
+/* Tablets and landscape: keep the phone column. */
+@media (min-width: 600px) {
+  body.mobile #app { max-width: 480px; margin: 0 auto; }
+  body.mobile .sheet { max-width: 480px; margin: 0 auto; }
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <!-- Same rule as the extension: only the app's own scripts run. Inline style attributes are used by the UI. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>PIKS</title>
+    <!-- Startup screen: drawn before any script runs, so it follows the Android splash without a black
+         gap. Same layout as the splash (tooling/generate-assets.mjs). src/boot.ts fades it out. -->
+    <style>
+      #boot {
+        position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center;
+        background: #000; color: #fff; transition: opacity .35s ease, visibility .35s;
+        font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+      }
+      #boot img { width: 145px; height: 145px; }
+      #boot .boot-name { margin-top: 22px; font-size: 32px; font-weight: 700; letter-spacing: .28em; padding-left: .28em; }
+      #boot .boot-tag { margin-top: 8px; font-size: 14px; color: #8c93a8; letter-spacing: .02em; }
+      #boot.done { opacity: 0; visibility: hidden; }
+    </style>
+  </head>
+  <body>
+    <div id="boot" aria-hidden="true">
+      <img src="/brand/piks.png" alt="" />
+      <div class="boot-name">PIKS</div>
+      <div class="boot-tag">Your keys. Your crypto.</div>
+    </div>
+    <div id="app"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

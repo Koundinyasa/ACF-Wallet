@@ -40,3 +40,46 @@ jobs:
 
       - name: Audit dependencies
         run: pnpm audit --prod --audit-level high
+
+  android:
+    name: Android app build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # the Capacitor CLI needs Node 22
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21 # Capacitor 8 compiles with Java 21
+          cache: gradle
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Mobile tests
+        run: pnpm --filter @acf/mobile test
+
+      - name: Build the app and copy it into the Android project
+        run: pnpm mobile:sync
+
+      - name: Compile, lint and package (debug APK)
+        working-directory: apps/mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug lintDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: piks-debug-apk
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+          if-no-files-found: error

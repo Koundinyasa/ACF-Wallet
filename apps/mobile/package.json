@@ -1,0 +1,37 @@
+{
+  "name": "@acf/mobile",
+  "version": "0.1.2",
+  "private": true,
+  "type": "module",
+  "description": "PIKS mobile app (Android first) built with Capacitor. Reuses the extension's wallet screens; the wallet engine (@acf/core) runs inside the app.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sync": "vite build && cap sync android",
+    "android": "vite build && cap sync android && cap run android",
+    "open:android": "cap open android",
+    "assets": "node tooling/generate-assets.mjs"
+  },
+  "dependencies": {
+    "@acf/core": "workspace:*",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/clipboard": "^8.0.1",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/preferences": "^8.0.1",
+    "ethers": "^6.13.4",
+    "qrcode-generator": "1.4.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
+    "@types/node": "^22.9.0",
+    "sharp": "^0.34.5",
+    "typescript": "^5.6.3",
+    "vite": "^7.1.0",
+    "vitest": "^3.2.7"
+  }
+}

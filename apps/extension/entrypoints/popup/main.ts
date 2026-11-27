@@ -18,7 +18,16 @@ import "../../lib/theme.css";
 import { browser } from "wxt/browser";
 import { api, onWalletEvent } from "../../lib/api-client";
 import { DRAFT_KEY, DRAFT_TTL_MS } from "../../lib/draft";
-import { biometricName, isPasskeyCancel, passkeySupported, setupPasskey, unlockWithPasskey } from "../../lib/passkey-client";
+import {
+  biometricEnabled,
+  biometricName,
+  biometricText,
+  disableBiometricUnlock,
+  isPasskeyCancel,
+  passkeySupported,
+  setupPasskey,
+  unlockWithPasskey,
+} from "../../lib/passkey-client";
 import { getSidePanelDefault, openInTab, openSidePanel, setSidePanelDefault, sidePanelApi, viewMode } from "../../lib/view-mode";
 import { $, esc } from "../../lib/dom";
 import {
@@ -66,6 +75,8 @@ let priceWindow: PriceWindow = (() => {
  */
 document.body.classList.add(viewMode);
 const app = $("#app");
+/** Where the wallet is stored, in user-facing text: the browser, or the phone in the mobile app. */
+const thisDevice = viewMode === "mobile" ? "this phone" : "this browser";
 
 type Tab = "home" | "explore" | "sites" | "settings";
 type View =
@@ -548,9 +559,9 @@ function passkeySetupSheet() {
   const sheet = openSheet(
     `Unlock with ${biometricName}`,
     `<div class="pad stack" style="padding-top:4px">
-       <p class="muted" style="margin:0">Enter your password to set up ${biometricName}. You'll be asked to use ${biometricName} twice: once to create a passkey for PIKS, once to confirm it.</p>
+       <p class="muted" style="margin:0">${esc(biometricText.setupIntro)}</p>
        <input class="input" id="pk-pw" type="password" placeholder="Password" autocomplete="current-password" />
-       <p class="muted small" style="margin:0">The passkey only works in this browser on this device. Your password and recovery phrase keep working.</p>
+       <p class="muted small" style="margin:0">${esc(biometricText.setupNote)}</p>
      </div>`,
     `<button class="btn" id="pk-continue">Continue</button>
      ${viewMode === "panel" ? `<button class="link-btn center" id="pk-trouble">Trouble verifying?</button>` : ""}`,
@@ -713,7 +724,7 @@ function renderOnboarding() {
           onboardTab === "create"
             ? `<label class="field"><span>Password (min 8 characters)</span><input class="input" id="new-pw" type="password" autocomplete="new-password" autofocus /></label>
                <label class="field"><span>Confirm password</span><input class="input" id="new-pw2" type="password" autocomplete="new-password" /></label>
-               <p class="muted small" style="margin:0">This password unlocks the wallet on this browser only. Your 18-word recovery phrase is the only way to restore it anywhere else.</p>
+               <p class="muted small" style="margin:0">This password unlocks the wallet on ${thisDevice} only. Your 18-word recovery phrase is the only way to restore it anywhere else.</p>
                <div class="error" data-error></div>
                <button class="btn" id="create">Create wallet</button>`
             : `<label class="field"><span>Recovery phrase (12–24 words)</span><textarea class="input" id="imp-phrase" spellcheck="false" autocomplete="off" placeholder="Enter words separated by spaces"></textarea></label>
@@ -892,7 +903,7 @@ function renderBackupAuth() {
 let passkeyAutoPrompted = false;
 
 function renderLocked(state: WalletState) {
-  const passkey = state.passkeyUnlock;
+  const passkey = biometricEnabled(state);
   app.innerHTML = `<div class="screen" data-scope>
     <div class="scroll">
       <div class="hero" style="padding-top:${passkey ? 48 : 64}px">
@@ -2719,6 +2730,18 @@ function renderSettings(ctx: Ctx) {
   const panel = (id: string, body: string) =>
     `<div class="pad stack hidden" id="panel-${id}" data-scope style="padding-bottom:16px">${body}<div class="error" data-error></div></div>`;
 
+  /** Side panel / browser tab choices. Not shown in the mobile app, which has neither. */
+  const displaySettings = () => `<div class="list-label">Display</div>
+      ${viewMode !== "panel" && sidePanelApi() ? item("set-panel", icon.sidePanel(), "Open in side panel", "Stays open while you use websites") : ""}
+      ${viewMode !== "tab" ? item("set-tab", icon.expand(), "Open in a browser tab", "Full page that never closes on its own") : ""}
+      ${
+        sidePanelApi()
+          ? `<label class="list-item toggle-row"><span class="tx-icon">${icon.sidePanel()}</span>
+               <span class="grow"><div class="primary">Always open in side panel</div><div class="secondary">The toolbar icon opens the side panel instead of the popup</div></span>
+               <input type="checkbox" class="switch" id="panel-default" /></label>`
+          : `<p class="muted small pad" style="margin:4px 0 8px">This browser doesn't support extension side panels. Use "Open in a browser tab" instead.</p>`
+      }`;
+
   const walletCount = new Set(ctx.accounts.filter((a) => a.type === "hd").map((a) => a.wallet ?? 0)).size;
   app.innerHTML = `<div class="screen">
     ${titleBar("Settings")}
@@ -2729,16 +2752,7 @@ function renderSettings(ctx: Ctx) {
           : `<div class="list-label attention-label">Needs attention</div>
              ${item("set-backup", icon.shield(), "Back up recovery phrase", "Not backed up yet · protects your funds if you lose this device", false, "1")}`
       }
-      <div class="list-label">Display</div>
-      ${viewMode !== "panel" && sidePanelApi() ? item("set-panel", icon.sidePanel(), "Open in side panel", "Stays open while you use websites") : ""}
-      ${viewMode !== "tab" ? item("set-tab", icon.expand(), "Open in a browser tab", "Full page that never closes on its own") : ""}
-      ${
-        sidePanelApi()
-          ? `<label class="list-item toggle-row"><span class="tx-icon">${icon.sidePanel()}</span>
-               <span class="grow"><div class="primary">Always open in side panel</div><div class="secondary">The toolbar icon opens the side panel instead of the popup</div></span>
-               <input type="checkbox" class="switch" id="panel-default" /></label>`
-          : `<p class="muted small pad" style="margin:4px 0 8px">This browser doesn't support extension side panels. Use "Open in a browser tab" instead.</p>`
-      }
+      ${viewMode === "mobile" ? "" : displaySettings()}
       <div class="list-label">Accounts</div>
       ${item("set-add", icon.plus(), "Add account", `Derive account ${ctx.accounts.filter((a) => a.type === "hd").length + 1} from your phrase`)}
       ${item("set-pk", icon.key(), "Import private key", "Add an account from a private key")}
@@ -2769,7 +2783,7 @@ function renderSettings(ctx: Ctx) {
       )}
       ${item("set-lock", icon.lock(), "Lock wallet", "Auto-locks after 15 minutes idle")}
       <div class="list-label">Danger zone</div>
-      ${item("set-reset", icon.trash(), "Reset wallet", "Delete this wallet from the browser", true)}
+      ${item("set-reset", icon.trash(), "Reset wallet", `Delete this wallet from ${thisDevice}`, true)}
       <p class="muted small center" style="padding:16px">PIKS 0.1.0</p>
     </div>
     ${bottomNav("settings")}
@@ -2829,12 +2843,12 @@ function renderSettings(ctx: Ctx) {
     const slot = document.querySelector<HTMLElement>("#passkey-setting");
     if (!slot) return;
     if (!ok) {
-      slot.innerHTML = `<p class="muted small pad" style="margin:4px 0 8px">Touch ID unlock isn't available in this browser or on this device.</p>`;
+      slot.innerHTML = `<p class="muted small pad" style="margin:4px 0 8px">${esc(biometricText.unavailable)}</p>`;
       return;
     }
     slot.innerHTML = `<label class="list-item toggle-row"><span class="tx-icon">${icon.fingerprint()}</span>
         <span class="grow"><div class="primary">Unlock with ${biometricName}</div><div class="secondary">Use ${biometricName} instead of typing your password. Your password still works.</div></span>
-        <input type="checkbox" class="switch" id="passkey-toggle" ${ctx.state.passkeyUnlock ? "checked" : ""} /></label>`;
+        <input type="checkbox" class="switch" id="passkey-toggle" ${biometricEnabled(ctx.state) ? "checked" : ""} /></label>`;
     const toggle = $<HTMLInputElement>("#passkey-toggle");
     toggle.addEventListener("change", () => {
       if (toggle.checked) {
@@ -2844,7 +2858,7 @@ function renderSettings(ctx: Ctx) {
         toggle.checked = true;
         void (async () => {
           if (!confirm(`Turn off unlock with ${biometricName}? You'll unlock with your password.`)) return;
-          await api.disablePasskeyUnlock();
+          await disableBiometricUnlock();
           toast(`${biometricName} unlock turned off`);
           await render();
         })();
@@ -2866,7 +2880,7 @@ function renderSettings(ctx: Ctx) {
     await render();
   });
   onClick(document.querySelector("#set-reset"), async () => {
-    if (confirm("Reset deletes the wallet from this browser. Only your recovery phrase can restore it. Continue?")) {
+    if (confirm(`Reset deletes the wallet from ${thisDevice}. Only your recovery phrase can restore it. Continue?`)) {
       await api.resetWallet();
       view = "home";
       await render();

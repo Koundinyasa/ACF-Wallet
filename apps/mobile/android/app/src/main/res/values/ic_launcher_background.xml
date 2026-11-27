@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Behind the PIKS glyph in the adaptive launcher icon, and the splash screen. Same black as the logo. -->
+    <color name="ic_launcher_background">#000000</color>
+    <color name="splash_background">#000000</color>
+</resources>

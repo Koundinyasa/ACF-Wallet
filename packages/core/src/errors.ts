@@ -23,6 +23,8 @@ export class WalletError extends Error {
       | "TX_WOULD_FAIL"
       | "PASSKEY_INVALID"
       | "PASSKEY_NOT_ENABLED"
+      | "DEVICE_KEY_INVALID"
+      | "DEVICE_UNLOCK_NOT_ENABLED"
       | "NOT_SUPPORTED"
       | "TOO_MANY_ATTEMPTS"
       | "INVALID_CONTACT"

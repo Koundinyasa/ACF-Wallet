@@ -15,6 +15,7 @@ import {
   type PasskeyAssertion,
   type PasskeyRegistration,
 } from "./crypto/passkey";
+import { deriveDeviceKey, parseDeviceSecret } from "./crypto/device-key";
 import {
   DEFAULT_PBKDF2_ITERATIONS,
   createVault,
@@ -235,6 +236,7 @@ export class AcfWallet implements WalletApi {
       selectedAddress: this.keyring ? this.meta.selectedAddress : null,
       btcNetwork: this.meta.btcNetwork ?? null,
       passkeyUnlock: !!this.vault?.passkey,
+      deviceUnlock: !!this.vault?.device,
     };
   }
 
@@ -463,6 +465,58 @@ export class AcfWallet implements WalletApi {
     this.requireKeyring();
     if (!this.vault?.passkey) return;
     const { passkey: _removed, ...rest } = this.vault;
+    this.vault = rest;
+    await this.platform.persistent.set(K.vault, this.vault);
+    await this.emitState();
+  }
+
+  // ---------------------------------------------------------------- device (phone biometric) unlock
+
+  /**
+   * Settings → "Unlock with fingerprint". Needs the password (like passkey setup) and the
+   * device secret the OS released after a biometric check. Stores a second copy of the vault
+   * key wrapped under a key derived from that secret. Replaces any earlier device record.
+   */
+  async enableDeviceUnlock(password: string, deviceSecret: string): Promise<void> {
+    this.requireKeyring();
+    if (!this.vault) throw new WalletError("NOT_INITIALIZED", "No wallet yet");
+    const secret = parseDeviceSecret(deviceSecret);
+    const { vek } = await this.openVaultChecked(password); // throws WRONG_PASSWORD / TOO_MANY_ATTEMPTS
+    const id = randomBytes(16);
+    const key = await deriveDeviceKey(secret, id);
+    secret.fill(0);
+    this.vault = {
+      ...this.vault,
+      device: { id: bytesToB64url(id), wrappedVek: await sealWithKey(key, vek), createdAt: Date.now() },
+    };
+    await this.platform.persistent.set(K.vault, this.vault);
+    await this.emitState();
+  }
+
+  /** Lock screen: unwraps the vault key with the device secret and unlocks. */
+  async unlockWithDeviceKey(deviceSecret: string): Promise<void> {
+    const rec = this.vault?.device;
+    if (!this.vault || !rec) throw new WalletError("DEVICE_UNLOCK_NOT_ENABLED", "Fingerprint unlock is not set up");
+    const secret = parseDeviceSecret(deviceSecret);
+    const key = await deriveDeviceKey(secret, b64urlToBytes(rec.id));
+    secret.fill(0);
+    let vek: Uint8Array;
+    try {
+      vek = await openWithKey(key, rec.wrappedVek);
+    } catch {
+      throw new WalletError("DEVICE_KEY_INVALID", "This device key can't unlock the wallet. Use your password.");
+    }
+    const secrets = await decryptWithVek<KeyringSecrets>(this.vault, vek);
+    await this.finishUnlock(secrets, vek);
+  }
+
+  /**
+   * Turns phone biometric unlock off. Allowed while locked: it only removes a way in (used when
+   * the phone's fingerprints changed and the OS key was invalidated).
+   */
+  async disableDeviceUnlock(): Promise<void> {
+    if (!this.vault?.device) return;
+    const { device: _removed, ...rest } = this.vault;
     this.vault = rest;
     await this.platform.persistent.set(K.vault, this.vault);
     await this.emitState();

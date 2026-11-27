@@ -6,6 +6,7 @@ export { AcfWallet, type WalletOptions } from "./wallet";
 
 export * from "./crypto/vault";
 export * from "./crypto/passkey";
+export * from "./crypto/device-key";
 export * from "./keyring/mnemonic";
 export { Keyring, HD_BASE_PATH, type KeyringSecrets } from "./keyring/keyring";
 export * from "./network/networks";

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash on Android 7-11 (window background while the app starts): the icon with "PIKS" under it.
+     Android 12+ draws its own splash from the theme (values-v31/styles.xml). Images: tooling/generate-assets.mjs -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_background" />
+    <item android:gravity="center">
+        <bitmap android:gravity="center" android:src="@drawable/splash_icon" />
+    </item>
+    <item android:gravity="center" android:top="220dp">
+        <bitmap android:gravity="center" android:src="@drawable/splash_brand" />
+    </item>
+</layer-list>

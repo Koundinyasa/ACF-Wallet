@@ -307,6 +307,8 @@ export interface WalletState {
   btcNetwork: BtcNetworkId | null;
   /** Touch ID / passkey unlock is set up for this wallet */
   passkeyUnlock: boolean;
+  /** Phone biometric unlock (fingerprint / Face ID) is set up for this wallet on this device */
+  deviceUnlock: boolean;
 }
 
 /** Options for navigator.credentials.create() + the follow-up get() when turning on passkey unlock. */

@@ -63,6 +63,12 @@ export interface WalletApi {
   beginPasskeyUnlock(): Promise<PasskeyUnlockOptions>;
   unlockWithPasskey(assertion: PasskeyAssertion): Promise<void>;
   disablePasskeyUnlock(): Promise<void>;
+
+  // Phone biometric unlock. The OS keystore holds a 32-byte secret (base64) behind a fingerprint /
+  // Face ID check and hands it over only after one; the wallet wraps a copy of the vault key with it.
+  enableDeviceUnlock(password: string, deviceSecret: string): Promise<void>;
+  unlockWithDeviceKey(deviceSecret: string): Promise<void>;
+  disableDeviceUnlock(): Promise<void>;
   /** Private keys of one account (EVM + Bitcoin WIF); requires the password every time. */
   exportPrivateKeys(address: string, password: string): Promise<ExportedKeys>;
   resetWallet(): Promise<void>;
@@ -155,6 +161,9 @@ export const WALLET_API_METHODS = [
   "beginPasskeyUnlock",
   "unlockWithPasskey",
   "disablePasskeyUnlock",
+  "enableDeviceUnlock",
+  "unlockWithDeviceKey",
+  "disableDeviceUnlock",
   "exportPrivateKeys",
   "resetWallet",
   "restoreWallet",

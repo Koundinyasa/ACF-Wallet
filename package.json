@@ -13,7 +13,10 @@
     "test:integration": "pnpm --filter @acf/core test:integration",
     "test:e2e": "pnpm --filter @acf/extension test:e2e",
     "cli": "pnpm --filter @acf/cli start --",
-    "dapp": "pnpm --filter @acf/test-dapp start"
+    "dapp": "pnpm --filter @acf/test-dapp start",
+    "mobile:dev": "pnpm --filter @acf/mobile dev",
+    "mobile:sync": "pnpm --filter @acf/mobile sync",
+    "mobile:android": "pnpm --filter @acf/mobile android"
   },
   "devDependencies": {
     "turbo": "^2.3.0",

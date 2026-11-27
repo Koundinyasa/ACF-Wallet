@@ -1,5 +1,6 @@
 import { decodeBase64, encodeBase64, toUtf8Bytes, toUtf8String } from "ethers";
 import { WalletError } from "../errors";
+import type { DeviceUnlockRecord } from "./device-key";
 import type { PasskeyRecord } from "./passkey";
 
 /**
@@ -26,6 +27,8 @@ export interface VaultBlob {
   data: EncryptedBox;
   /** Optional second wrapping of the VEK, opened by Touch ID / passkey (PRF). */
   passkey?: PasskeyRecord;
+  /** Optional wrapping of the VEK opened by the phone's biometrics (Android Keystore / iOS Keychain). */
+  device?: DeviceUnlockRecord;
 }
 
 const subtle = () => {

@@ -5,8 +5,9 @@ import { browser } from "wxt/browser";
  *  - popup: toolbar popup (closes when the page is clicked)
  *  - panel: Chrome side panel (stays open next to websites)
  *  - tab:   a normal browser tab ("Open in a browser tab")
+ *  - mobile: the Android/iOS app (apps/mobile), which swaps in its own version of this module
  */
-export type ViewMode = "popup" | "panel" | "tab";
+export type ViewMode = "popup" | "panel" | "tab" | "mobile";
 
 export const viewMode: ViewMode = location.pathname.includes("sidepanel")
   ? "panel"
