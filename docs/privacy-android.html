@@ -53,7 +53,7 @@
     <tr><td>Blockchain node (RPC) providers</td><td><a href="https://publicnode.com">PublicNode</a>, <a href="https://drpc.org">dRPC</a>, <a href="https://llamarpc.com">LlamaRPC</a>, <a href="https://www.bnbchain.org">BNB Chain</a> public endpoints, <a href="https://sepolia.org">rpc.sepolia.org</a></td><td>Balances, token data, fee estimates, sending your signed transactions</td><td>Public addresses, signed transactions</td></tr>
     <tr><td>Bitcoin data provider</td><td><a href="https://mempool.space">mempool.space</a></td><td>Bitcoin balances, history and fee rates; sending signed Bitcoin transactions</td><td>Public Bitcoin addresses, signed transactions</td></tr>
     <tr><td>Price data</td><td><a href="https://chain.link">Chainlink</a> price feeds (read through the node providers above), <a href="https://tenderly.co">Tenderly</a> public Polygon gateway</td><td>USD prices for ETH, BTC, POL and BNB; the ACF price history</td><td>No wallet data</td></tr>
-    <tr><td>Networks you add yourself</td><td>The node you enter</td><td>The same as node providers, for that network</td><td>Public addresses, signed transactions</td></tr>
+    <tr><td>Network fee data</td><td><a href="https://polygon.technology">Polygon Labs</a> gas station (<code>gasstation.polygon.technology</code>)</td><td>Current network fees, when you prepare a transaction on Polygon</td><td>No wallet data</td></tr>
   </table>
   <p>Some features open a website in your phone's browser, but only when you tap them: block explorers (Etherscan, Polygonscan, BscScan, mempool.space) and the <a href="https://gopluslabs.io">GoPlus</a> and <a href="https://www.certik.com">CertiK</a> token security reports. Those sites receive what's in the link (an address or a token contract) and follow their own privacy policies.</p>
   <p>Blockchains are public: transactions you send are permanently visible to anyone, and this is outside our control or anyone's.</p>
@@ -69,7 +69,7 @@
   <table>
     <tr><th>Permission</th><th>Why</th></tr>
     <tr><td>Internet</td><td>To connect to the blockchain and price services listed above.</td></tr>
-    <tr><td>Biometric (fingerprint / face)</td><td>Only for optional fingerprint unlock. Your biometric data stays with Android.</td></tr>
+    <tr><td>Biometric, and Fingerprint (its name on older Android versions)</td><td>Only for optional fingerprint unlock. Your biometric data stays with Android.</td></tr>
   </table>
   <p>The app doesn't request access to your contacts, camera, location, photos, files, microphone, phone or SMS.</p>
 
@@ -85,7 +85,9 @@
   <h2>Data retention and deletion</h2>
   <ul>
     <li><strong>We keep no data about you</strong>, because the app never sends it to us.</li>
-    <li>Data on your phone stays there until you delete it. To delete it, use <strong>Settings → Reset wallet</strong> in the app, or uninstall the app; Android then deletes all of the app's data, including the fingerprint key.</li>
+    <li>Data on your phone stays there until you delete it.</li>
+    <li><strong>Settings → Reset wallet</strong> deletes your encrypted recovery phrase and keys, your address book, your wallet settings and fingerprint unlock. Your transaction history and the list of tokens you imported stay on the phone.</li>
+    <li>To delete <strong>everything</strong>, uninstall the app, or clear its storage in Android Settings → Apps → PIKS → Storage. Android then deletes all of the app's data, including the fingerprint key.</li>
     <li>After deletion, only your recovery phrase can restore your accounts.</li>
     <li>The blockchain and data services listed above may keep request logs (such as IP addresses) under their own privacy policies. Transactions recorded on a blockchain can't be deleted by anyone.</li>
   </ul>
