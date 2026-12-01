@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PIKS for Android: Privacy Policy</title>
+  <meta name="description" content="How the PIKS Android wallet app handles your data: keys stay on your phone, no analytics, no accounts." />
+  <link rel="icon" href="store/icon-128.png" />
+  <style>
+    :root { --bg: #ffffff; --text: #16161d; --muted: #5b5d6b; --line: #e6e6ee; --accent: #5b4cf0; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0b0b12; --text: #ececf3; --muted: #a3a6b8; --line: #23232f; --accent: #9c8cff; } }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    header img { width: 44px; height: 44px; border-radius: 12px; }
+    h1 { font-size: 30px; margin: 0; letter-spacing: -0.01em; }
+    h2 { font-size: 20px; margin: 36px 0 8px; }
+    .muted { color: var(--muted); }
+    a { color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+    th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; }
+    code { font-size: 14px; }
+  </style>
+</head>
+<body>
+<main>
+  <header><img src="store/icon-128.png" alt="" /><h1>PIKS for Android: Privacy Policy</h1></header>
+  <p class="muted">Effective 1 December 2026 · Applies to the PIKS Android app (package <code>com.acf.piks</code>)</p>
+
+  <p><strong>PIKS is a self-custodial crypto wallet. Your recovery phrase, private keys and password never leave your phone, and we don't run any server that receives your data.</strong> There are no user accounts, no analytics, no advertising, no crash reporting and no tracking.</p>
+  <p>This policy explains what the app stores on your phone, what it sends over the internet to make the wallet work and to whom, how your data is protected, and how to delete it.</p>
+
+  <h2>Who we are</h2>
+  <p>PIKS is published by <strong>Alance Finance</strong>. For any privacy question or request, email <a href="mailto:alancefinance@gmail.com">alancefinance@gmail.com</a>.</p>
+
+  <h2>Data stored on your phone</h2>
+  <ul>
+    <li><strong>Recovery phrase and private keys:</strong> encrypted with AES-256-GCM, using a key derived from your password (PBKDF2-SHA256, 600,000 rounds), and stored in the app's private storage on your phone. They're decrypted only inside the app while it's unlocked.</li>
+    <li><strong>Your password:</strong> never stored, not even in encrypted form.</li>
+    <li><strong>Settings and records:</strong> account names, selected network, imported tokens, your address book, and the history of transactions sent from PIKS.</li>
+    <li><strong>While unlocked:</strong> the key that opens your wallet is held only in the app's memory. Closing the app, or 15 minutes without use, locks the wallet.</li>
+  </ul>
+  <p>Other apps can't read this storage. The app is excluded from Android cloud backups and from transfers to a new phone, so your encrypted wallet is never copied off the device. To move your wallet to another phone, use your recovery phrase.</p>
+
+  <h2>Fingerprint unlock (optional)</h2>
+  <p>If you turn on fingerprint unlock, the app asks Android to create a key in the phone's secure hardware (Android Keystore) that can only be used after a successful fingerprint or face check. That key protects a random secret, which PIKS uses to unlock your wallet.</p>
+  <p><strong>PIKS never receives, stores or sends your fingerprint or face data.</strong> Android checks your fingerprint itself and only tells the app whether the check passed. If you add or remove a fingerprint on your phone, Android deletes the key and you turn fingerprint unlock on again with your password.</p>
+
+  <h2>Data sent over the internet, and to whom</h2>
+  <p>A wallet has to talk to blockchains. To show balances and prices and to send transactions, PIKS connects to the services below. These requests contain <strong>public information</strong>: your public wallet addresses, the transactions you choose to send, and the token contracts you hold. They never contain your recovery phrase, private keys or password. Like any website or app you use, these services can see your IP address.</p>
+  <table>
+    <tr><th>Type of party</th><th>Services</th><th>Purpose</th><th>What they receive</th></tr>
+    <tr><td>Blockchain node (RPC) providers</td><td><a href="https://publicnode.com">PublicNode</a>, <a href="https://drpc.org">dRPC</a>, <a href="https://llamarpc.com">LlamaRPC</a>, <a href="https://www.bnbchain.org">BNB Chain</a> public endpoints, <a href="https://sepolia.org">rpc.sepolia.org</a></td><td>Balances, token data, fee estimates, sending your signed transactions</td><td>Public addresses, signed transactions</td></tr>
+    <tr><td>Bitcoin data provider</td><td><a href="https://mempool.space">mempool.space</a></td><td>Bitcoin balances, history and fee rates; sending signed Bitcoin transactions</td><td>Public Bitcoin addresses, signed transactions</td></tr>
+    <tr><td>Price data</td><td><a href="https://chain.link">Chainlink</a> price feeds (read through the node providers above), <a href="https://tenderly.co">Tenderly</a> public Polygon gateway</td><td>USD prices for ETH, BTC, POL and BNB; the ACF price history</td><td>No wallet data</td></tr>
+    <tr><td>Networks you add yourself</td><td>The node you enter</td><td>The same as node providers, for that network</td><td>Public addresses, signed transactions</td></tr>
+  </table>
+  <p>Some features open a website in your phone's browser, but only when you tap them: block explorers (Etherscan, Polygonscan, BscScan, mempool.space) and the <a href="https://gopluslabs.io">GoPlus</a> and <a href="https://www.certik.com">CertiK</a> token security reports. Those sites receive what's in the link (an address or a token contract) and follow their own privacy policies.</p>
+  <p>Blockchains are public: transactions you send are permanently visible to anyone, and this is outside our control or anyone's.</p>
+
+  <h2>What we don't do</h2>
+  <ul>
+    <li>We don't collect, receive or store your keys, recovery phrase, password, balances, transactions or any other personal data on our servers. We don't operate servers for the app.</li>
+    <li>We don't use analytics, crash reporting, advertising or tracking of any kind, and the app contains no third-party analytics or advertising code.</li>
+    <li>We don't sell or share user data, or use it for any purpose other than running the wallet on your phone.</li>
+  </ul>
+
+  <h2>Android permissions</h2>
+  <table>
+    <tr><th>Permission</th><th>Why</th></tr>
+    <tr><td>Internet</td><td>To connect to the blockchain and price services listed above.</td></tr>
+    <tr><td>Biometric (fingerprint / face)</td><td>Only for optional fingerprint unlock. Your biometric data stays with Android.</td></tr>
+  </table>
+  <p>The app doesn't request access to your contacts, camera, location, photos, files, microphone, phone or SMS.</p>
+
+  <h2>Clipboard and screenshots</h2>
+  <ul>
+    <li>The app uses the clipboard only when you tap Copy or Paste. When you copy your recovery phrase or a private key, the app clears the clipboard after 60 seconds while it's open, and offers to clear it straight away.</li>
+    <li>Screenshots and screen recording are blocked inside the app, and its content is hidden in the recent-apps screen, so your phrase and keys can't be captured.</li>
+  </ul>
+
+  <h2>Security</h2>
+  <p>Your secrets are encrypted on the phone as described above. After 5 wrong passwords, each further attempt waits longer (up to 15 minutes). The app connects only over encrypted (https) connections. No system is perfectly secure, so keep your recovery phrase written down offline, and never share it with anyone. PIKS will never ask for it.</p>
+
+  <h2>Data retention and deletion</h2>
+  <ul>
+    <li><strong>We keep no data about you</strong>, because the app never sends it to us.</li>
+    <li>Data on your phone stays there until you delete it. To delete it, use <strong>Settings → Reset wallet</strong> in the app, or uninstall the app; Android then deletes all of the app's data, including the fingerprint key.</li>
+    <li>After deletion, only your recovery phrase can restore your accounts.</li>
+    <li>The blockchain and data services listed above may keep request logs (such as IP addresses) under their own privacy policies. Transactions recorded on a blockchain can't be deleted by anyone.</li>
+  </ul>
+
+  <h2>Children</h2>
+  <p>PIKS isn't directed at children under 13 (or the minimum age in your country), and we don't knowingly handle their data.</p>
+
+  <h2>Changes to this policy</h2>
+  <p>If we change how PIKS handles data, we'll update this page and its effective date before the change reaches the app.</p>
+
+  <h2>Contact</h2>
+  <p>Alance Finance · <a href="mailto:alancefinance@gmail.com">alancefinance@gmail.com</a></p>
+  <p class="muted">Using PIKS in Chrome? See the <a href="privacy.html">PIKS for Chrome privacy policy</a>.</p>
+</main>
+</body>
+</html>
