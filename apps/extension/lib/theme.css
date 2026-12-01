@@ -54,7 +54,8 @@ svg { display: block; flex: none; }
 }
 .titlebar { display: flex; align-items: center; gap: 8px; padding: 12px 12px; border-bottom: 1px solid var(--line); }
 .titlebar h1 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; text-align: center; }
-.titlebar .icon-btn:last-child:empty { visibility: hidden; }
+/* Empty space that keeps a title centred when there is no button on that side: never interactive. */
+.icon-btn.placeholder { visibility: hidden; pointer-events: none; }
 .account-btn {
   display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none;
   font-size: 17px; font-weight: 600; cursor: pointer; max-width: 220px;

@@ -13,6 +13,9 @@ import {
 } from "../lib/protocol";
 
 const AUTO_LOCK_MINUTES = 15;
+/** Size of the dApp approval window (same as the toolbar popup's 360×600 content plus window chrome). */
+const APPROVAL_WIDTH = 380;
+const APPROVAL_HEIGHT = 640;
 const ALARM_PENDING = "acf-pending-tx";
 const ALARM_AUTOLOCK = "acf-autolock";
 const ALARM_BADGE = "acf-badge-refresh";
@@ -222,14 +225,31 @@ export default defineBackground({
           approvalWindowId = null;
         }
       }
-      const win = await browser.windows.create({
-        url: browser.runtime.getURL("/approval.html"),
-        type: "popup",
-        width: 380,
-        height: 640,
-        focused: true,
-      });
+      // Always the top-right corner of the browser window the user is in (MetaMask's placement), on every
+      // OS. Without a position each OS picks its own spot, and a full-screen browser or a window manager
+      // (macOS tiling, Stage Manager, Windows Snap, Rectangle) can open it full screen.
+      const anchor = await browser.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => undefined);
+      const pos =
+        anchor && anchor.state !== "minimized" && anchor.left !== undefined && anchor.top !== undefined && anchor.width !== undefined
+          ? { left: Math.max(anchor.left, anchor.left + anchor.width - APPROVAL_WIDTH - 16), top: anchor.top + 72 }
+          : null;
+      const base = { url: browser.runtime.getURL("/approval.html"), type: "popup" as const, width: APPROVAL_WIDTH, height: APPROVAL_HEIGHT, focused: true };
+      // Chrome refuses a position that is mostly off-screen (unusual multi-monitor layouts): the window
+      // must still open, so then the OS places it and the correction below tries the corner again.
+      const win = await browser.windows.create({ ...base, ...pos }).catch(() => browser.windows.create(base));
       approvalWindowId = win?.id ?? null;
+      if (win?.id === undefined) return;
+      // Whatever the OS or a window manager did (full screen, maximised, resized, moved): put it back to a
+      // normal 380×640 window in the corner.
+      const wrongSize = win.state !== "normal" || win.width !== APPROVAL_WIDTH || win.height !== APPROVAL_HEIGHT;
+      const wrongPlace = pos !== null && (win.left !== pos.left || win.top !== pos.top);
+      if (wrongSize || wrongPlace) {
+        const fix = { state: "normal" as const, width: APPROVAL_WIDTH, height: APPROVAL_HEIGHT, focused: true };
+        await browser.windows
+          .update(win.id, { ...fix, ...pos })
+          .catch(() => browser.windows.update(win.id!, fix))
+          .catch(() => {});
+      }
     }
 
     browser.windows.onRemoved.addListener(async (id) => {

@@ -80,9 +80,9 @@ async function render() {
 
   app.innerHTML = `<div class="screen" data-scope>
     <div class="titlebar">
-      <span class="icon-btn"></span>
+      <span class="icon-btn placeholder" aria-hidden="true"></span>
       <h1>${esc(TITLES[a.type])}</h1>
-      ${approvals.length > 1 ? `<span class="badge">1 of ${approvals.length}</span>` : `<span class="icon-btn"></span>`}
+      ${approvals.length > 1 ? `<span class="badge">1 of ${approvals.length}</span>` : `<span class="icon-btn placeholder" aria-hidden="true"></span>`}
     </div>
     <div class="scroll"><div class="pad stack" style="padding-top:16px;padding-bottom:16px">
       <div class="origin-card" id="origin">

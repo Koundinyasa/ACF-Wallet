@@ -211,9 +211,9 @@ function bindNav() {
 
 function titleBar(title: string, back?: View): string {
   return `<div class="titlebar">
-    ${back ? `<button class="icon-btn" id="back" data-back="${back}" title="Back">${icon.back()}</button>` : `<span class="icon-btn"></span>`}
+    ${back ? `<button class="icon-btn" id="back" data-back="${back}" title="Back">${icon.back()}</button>` : `<span class="icon-btn placeholder" aria-hidden="true"></span>`}
     <h1>${esc(title)}</h1>
-    <span class="icon-btn"></span>
+    <span class="icon-btn placeholder" aria-hidden="true"></span>
   </div>`;
 }
 
@@ -810,7 +810,7 @@ function renderBackup() {
 
 function renderBackupConfirm(b: { phrase: string[]; confirmIndexes: number[] }) {
   app.innerHTML = `<div class="screen" data-scope>
-    <div class="titlebar"><button class="icon-btn" id="backup-back" title="Back">${icon.back()}</button><h1>Confirm your phrase</h1><span class="icon-btn"></span></div>
+    <div class="titlebar"><button class="icon-btn" id="backup-back" title="Back">${icon.back()}</button><h1>Confirm your phrase</h1><span class="icon-btn placeholder" aria-hidden="true"></span></div>
     <div class="scroll"><div class="pad stack" style="padding-top:16px;padding-bottom:16px">
       <div class="step-label">Step 2 of 2 · Confirm your recovery phrase</div>
       <p class="muted" style="margin:0">Enter these words from your phrase to show you've saved it correctly.</p>
