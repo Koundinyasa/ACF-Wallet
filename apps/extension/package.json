@@ -1,6 +1,6 @@
 {
   "name": "@acf/extension",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "PIKS Chrome extension (Manifest V3). Logic lives in @acf/core; this app is the shell.",

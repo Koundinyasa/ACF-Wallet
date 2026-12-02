@@ -318,7 +318,6 @@ pre.data {
 }
 .price-label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 500; }
 .price-value { font-size: 24px; font-weight: 700; margin-top: 2px; }
-.price-meta { font-size: 12px; color: var(--faint); line-height: 1.4; }
 .live { display: inline-flex; align-items: center; gap: 5px; color: var(--ok); font-size: 12px; font-weight: 600; }
 .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgba(74, 222, 128, .6); animation: pulse 2s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, .6); } 70% { box-shadow: 0 0 0 6px rgba(74, 222, 128, 0); } 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); } }
@@ -326,7 +325,6 @@ pre.data {
 /* ---------- price change ---------- */
 .price-card { display: block; cursor: default; }
 .price-card:hover { background: var(--surface); }
-.price-meta { display: grid; justify-items: end; gap: 4px; text-align: right; }
 .price-change { margin-top: 4px; font-size: 13px; min-height: 18px; }
 .chg { font-weight: 700; }
 .chg.up { color: var(--ok); }

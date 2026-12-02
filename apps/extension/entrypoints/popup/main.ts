@@ -1,4 +1,4 @@
-import { ACF_POOL, BTC_BLOCK_MINUTES, BTC_FALLBACK_FEE_RATE, BTC_TARGET_BLOCKS, assertBtcAddress, isValidPhrase } from "@acf/core";
+import { BTC_BLOCK_MINUTES, BTC_FALLBACK_FEE_RATE, BTC_TARGET_BLOCKS, assertBtcAddress, isValidPhrase } from "@acf/core";
 import type {
   AcfPriceChanges,
   BtcNetworkConfig,
@@ -1142,9 +1142,6 @@ function renderHome(ctx: Ctx) {
               <div class="price-value" id="acf-price"><span class="spinner" style="display:inline-block;width:16px;height:16px"></span></div>
               <div class="price-change" id="acf-change">&nbsp;</div>
             </span>
-            <span class="end price-meta">
-              <button class="icon-btn" id="acf-pool-link" title="View the ACF pool on Polygonscan" style="width:28px;height:28px;margin-left:auto">${icon.explorer(16)}</button>
-            </span>
           </div>
           <div class="range-tabs" role="tablist">
             ${(["24h", "7d", "1m"] as const)
@@ -1199,7 +1196,6 @@ function renderHome(ctx: Ctx) {
   });
   enterTo(document.querySelector("#token-addr"), document.querySelector("#import-token"));
 
-  $("#acf-pool-link").addEventListener("click", () => window.open(`https://polygonscan.com/address/${ACF_POOL.address}`, "_blank"));
   const homeSeq = seq;
   let changes: AcfPriceChanges | null = null;
   const showChange = () => {
