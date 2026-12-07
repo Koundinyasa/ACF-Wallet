@@ -130,3 +130,20 @@ describe("EIP-1193 provider", () => {
     await expect(w.resolveApproval(approval!.id, { approved: true })).rejects.toMatchObject({ code: "LOCKED" });
   });
 });
+
+describe("trusted Alance Finance origins", () => {
+  test("only the exact https origins skip the scam warnings", async () => {
+    const { trustedOrigin, txWarnings } = await import("../../src/rpc/rpc-handler");
+    for (const o of ["https://alancefinance.com", "https://www.alancefinance.com", "https://dev.alancefinance.com"]) expect(trustedOrigin(o)).toBe(true);
+    for (const o of [
+      "http://dev.alancefinance.com",
+      "https://evil.alancefinance.com",
+      "https://alancefinance.com.evil.io",
+      "https://alancefinance.co",
+      "https://dev.alancefinance.com:8443",
+    ])
+      expect(trustedOrigin(o)).toBe(false);
+    // the warnings themselves still exist for every other site
+    expect(txWarnings("0x095ea7b3" + "00".repeat(12) + "11".repeat(20) + "ff".repeat(32))[0]).toMatch(/Unlimited token approval/);
+  });
+});

@@ -23,9 +23,20 @@ export class ActivityStore {
     await this.storage.set(key(record.chainId, owner), items.slice(0, MAX_RECORDS));
   }
 
+  /** Adds or updates many records with one read and one write (history pages can hold 100). */
   async merge(chainId: number, owner: string, incoming: TxRecord[]): Promise<TxRecord[]> {
-    for (const r of incoming) await this.upsert(r, owner);
-    return this.list(chainId, owner);
+    if (!incoming.length) return this.list(chainId, owner);
+    const items = await this.list(chainId, owner);
+    const index = new Map(items.map((r, i) => [`${r.hash.toLowerCase()}:${(r.token ?? "").toLowerCase()}`, i]));
+    for (const r of incoming) {
+      const k = `${r.hash.toLowerCase()}:${(r.token ?? "").toLowerCase()}`;
+      const i = index.get(k);
+      if (i !== undefined) items[i] = { ...items[i]!, ...r };
+      else index.set(k, items.push(r) - 1);
+    }
+    items.sort((a, b) => b.timestamp - a.timestamp);
+    await this.storage.set(key(chainId, owner), items.slice(0, MAX_RECORDS));
+    return items.slice(0, MAX_RECORDS);
   }
 
   async pending(chainId: number, owner: string): Promise<TxRecord[]> {

@@ -27,9 +27,9 @@
 <body>
 <main>
   <header><img src="store/icon-128.png" alt="" /><h1>PIKS Privacy Policy</h1></header>
-  <p class="muted">Effective 27 November 2026</p>
+  <p class="muted">Effective 7 December 2026</p>
 
-  <p><strong>PIKS is a self-custodial wallet. Your recovery phrase, private keys and password never leave your device, and we don't run any server that receives your data.</strong> We have no user accounts, no analytics, no advertising and no tracking. This policy explains what stays on your device, what the extension sends over the internet to make the wallet work, and to whom.</p>
+  <p><strong>PIKS is a self-custodial wallet. Your recovery phrase, private keys and password never leave your device.</strong> Our only server, the PIKS API, receives public wallet addresses so it can show your token list and transaction history, and keeps no logs of them. We have no user accounts, no analytics, no advertising and no tracking. This policy explains what stays on your device, what the extension sends over the internet to make the wallet work, and to whom.</p>
 
   <h2>What stays on your device</h2>
   <ul>
@@ -48,6 +48,8 @@
     <tr><td><a href="https://mempool.space">mempool.space</a></td><td>Bitcoin balances, history and fee rates; sending signed Bitcoin transactions</td><td>Public Bitcoin addresses, signed transactions</td></tr>
     <tr><td><a href="https://tenderly.co">Tenderly</a> public Polygon gateway</td><td>Historical ACF price for the 24H / 7D / 1M change</td><td>No wallet data, only price contract reads</td></tr>
     <tr><td><a href="https://chain.link">Chainlink</a> price feeds (read through the Polygon RPC providers above)</td><td>USD prices for ETH, BTC, POL and BNB</td><td>No wallet data</td></tr>
+    <tr><td><a href="https://sourcify.dev">Sourcify</a> and <a href="https://www.4byte.directory">4byte.directory</a> (can be turned off in Settings → Privacy)</td><td>Showing the function name and inputs when a dApp asks you to confirm a transaction</td><td>The contract address, network and function selector of that transaction (no wallet address)</td></tr>
+    <tr><td><strong>PIKS API</strong> (our server, run on <a href="https://www.cloudflare.com">Cloudflare</a> Workers), which looks the data up at <a href="https://www.alchemy.com">Alchemy</a></td><td>Your transaction history (including transfers made from other wallets), tokens you hold, their logos and USD prices. Used on Ethereum, Polygon, BNB Smart Chain and their test networks</td><td>Your public EVM address and the network. We keep no request logs. Answers are cached for under 5 minutes (logos for 7 days) so repeated requests aren't sent to Alchemy again. Your IP address is used only for rate limiting and isn't stored by us. Alchemy and Cloudflare process the requests under their own privacy policies</td></tr>
     <tr><td>Networks you add yourself</td><td>The same as the RPC providers above, for that network</td><td>Public addresses, signed transactions</td></tr>
   </table>
   <p>Some features open a website in a new tab, but only when you click them: block explorers (Etherscan, Polygonscan, BscScan, mempool.space), and the <a href="https://gopluslabs.io">GoPlus</a> and <a href="https://www.certik.com">CertiK</a> token security reports. Those sites receive what's in the link (an address or a token contract) and follow their own privacy policies.</p>
@@ -57,7 +59,7 @@
 
   <h2>What we don't do</h2>
   <ul>
-    <li>We don't collect, store or have access to your keys, phrase, password, balances or transactions.</li>
+    <li>We never have access to your keys, phrase or password. The PIKS API looks up public blockchain data for your public address when the extension asks; we don't keep that data or build profiles from it.</li>
     <li>We don't use analytics, crash reporting, advertising or tracking of any kind.</li>
     <li>We don't sell or share user data, use it for purposes unrelated to the wallet, or use it to determine creditworthiness.</li>
   </ul>

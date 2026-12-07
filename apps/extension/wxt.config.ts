@@ -16,5 +16,8 @@ export default defineConfig({
     content_security_policy: {
       extension_pages: "script-src 'self'; object-src 'self'",
     },
+    // Team test builds only: the Chrome Web Store item's PUBLIC key, so an unpacked copy gets the
+    // store's extension ID on every computer (the PIKS API allows that ID). Never set for store uploads.
+    ...(process.env.PIKS_MANIFEST_KEY ? { key: process.env.PIKS_MANIFEST_KEY } : {}),
   },
 });

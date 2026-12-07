@@ -1,4 +1,4 @@
-import { JsonRpcProvider, NonceManager, Wallet, parseEther, parseUnits } from "ethers";
+import { Interface, JsonRpcProvider, NonceManager, Wallet, parseEther, parseUnits } from "ethers";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { AcfWallet, LogsHistorySource, memoryPlatform, type NetworkConfig } from "../../src";
 import { deployMockErc20 } from "../helpers/contracts";
@@ -80,6 +80,28 @@ describe("on-chain", () => {
     expect(record).toMatchObject({ status: "confirmed", direction: "out", symbol: "ETH", value: parseEther("0.25").toString() });
   });
 
+  test("a pending transaction whose nonce was used by another becomes dropped, not pending forever", async () => {
+    // As if it had been replaced from another wallet: nonce 0 is long used, this hash was never mined.
+    const ghost = `0x${"ab".repeat(32)}`;
+    await wallet.activity.upsert({
+      hash: ghost, chainId: 31337, from: me, to: recipient, direction: "out", token: null, symbol: "ETH",
+      decimals: 18, value: "1", status: "pending", nonce: 0, timestamp: Date.now(),
+    });
+    // Still waiting in the pool (nonce not used yet): stays pending.
+    const waiting = `0x${"cd".repeat(32)}`;
+    const next = await provider.getTransactionCount(me, "latest");
+    await wallet.activity.upsert({
+      hash: waiting, chainId: 31337, from: me, to: recipient, direction: "out", token: null, symbol: "ETH",
+      decimals: 18, value: "1", status: "pending", nonce: next + 5, timestamp: Date.now(),
+    });
+    await wallet.refreshPendingTransactions();
+    const list = await wallet.getActivity();
+    expect(list.find((r) => r.hash === ghost)?.status).toBe("dropped");
+    expect(list.find((r) => r.hash === waiting)?.status).toBe("pending");
+    // Tidy up so later tests see a normal history.
+    await wallet.activity.upsert({ ...list.find((r) => r.hash === waiting)!, status: "dropped" });
+  });
+
   test("sends an ERC-20 with exact decimals", async () => {
     const { hash } = await wallet.send({ from: me, to: recipient, amount: "12.345678", token: usdt });
     await mined(hash);
@@ -124,6 +146,29 @@ describe("on-chain", () => {
     const hash = (await pending) as string;
     await mined(hash);
     expect((await provider.getBalance(recipient)) - before).toBe(parseEther("0.01"));
+  });
+
+  test("dApp activity says what happened: approve, token transfer, contract call, plain send", async () => {
+    const erc20 = new Interface(["function approve(address,uint256)", "function transfer(address,uint256)"]);
+    const run = async (params: Record<string, string>) => {
+      const pending = wallet.request(ORIGIN, { method: "eth_sendTransaction", params: [{ from: me, ...params }] });
+      await approveNext(wallet);
+      const hash = (await pending) as string;
+      await mined(hash);
+      return (await wallet.getActivity()).find((r) => r.hash === hash)!;
+    };
+    const approve = await run({ to: usdt, data: erc20.encodeFunctionData("approve", [recipient, parseUnits("50", 6)]) });
+    expect(approve).toMatchObject({ kind: "approve", approvedToken: { symbol: "USDT" } });
+
+    const transfer = await run({ to: usdt, data: erc20.encodeFunctionData("transfer", [recipient, parseUnits("3", 6)]) });
+    expect(transfer).toMatchObject({ kind: "send", token: usdt, symbol: "USDT", decimals: 6, value: parseUnits("3", 6).toString(), to: recipient });
+
+    // Any other call (here balanceOf, sent as a transaction) is a contract interaction.
+    const call = await run({ to: usdt, data: new Interface(["function balanceOf(address)"]).encodeFunctionData("balanceOf", [me]) });
+    expect(call).toMatchObject({ kind: "contract", to: usdt, token: null });
+
+    const plain = await run({ to: recipient, value: "0x1" });
+    expect(plain).toMatchObject({ kind: "send", token: null });
   });
 
   test("dApp read calls pass through to the node", async () => {

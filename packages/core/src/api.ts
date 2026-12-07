@@ -17,6 +17,7 @@ import type {
   Approval,
   ApprovalDecision,
   ConnectedSite,
+  DecodedCall,
   ExportedKeys,
   FeeQuote,
   GasOptions,
@@ -128,6 +129,10 @@ export interface WalletApi {
   // dApp approvals and connections
   getPendingApprovals(): Promise<Approval[]>;
   resolveApproval(id: string, decision: ApprovalDecision): Promise<void>;
+  /** Function name and inputs of a pending dApp transaction (Sourcify / 4byte, like MetaMask). */
+  decodeTransaction(approvalId: string): Promise<DecodedCall | null>;
+  /** Settings: allow / stop the Sourcify and 4byte lookups. */
+  setDecodeContractCalls(enabled: boolean): Promise<void>;
   getConnectedSites(): Promise<ConnectedSite[]>;
   // address book
   getContacts(): Promise<Contact[]>;
@@ -166,6 +171,8 @@ export const WALLET_API_METHODS = [
   "removeAccount",
   "selectAccount",
   "getNetworks",
+  "decodeTransaction",
+  "setDecodeContractCalls",
   "switchNetwork",
   "addNetwork",
   "getBtcNetworks",

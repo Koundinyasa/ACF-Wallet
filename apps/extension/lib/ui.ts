@@ -68,19 +68,56 @@ export function avatar(address: string, size = 24, shape: "circle" | "square" = 
  * They ship inside the extension and are never loaded from the network, so a token can't change its own logo.
  */
 export const ACF_LOGO = "/tokens/acf.png";
+const USDT_LOGO = "/tokens/usdt.png";
+const USDC_LOGO = "/tokens/usdc.png";
 const TOKEN_LOGOS: Record<string, string> = {
   "137:0x6a3dd072badabb085730346d2a5b7142bb5c4a96": ACF_LOGO,
+  // USDT and USDC (the addresses in STABLECOINS in @acf/core).
+  "1:0xdac17f958d2ee523a2206206994597c13d831ec7": USDT_LOGO,
+  "1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": USDC_LOGO,
+  "137:0xc2132d05d31c914a87c6611c10748aeb04b58e8f": USDT_LOGO,
+  "137:0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": USDC_LOGO,
 };
 
-/** Bundled logo for a token, or null (then a letter icon is shown). */
-export function tokenLogo(chainId: number, address: string | null | undefined): string | null {
-  return address ? (TOKEN_LOGOS[`${chainId}:${address.toLowerCase()}`] ?? null) : null;
+/** The network's own coin, by chain id (test networks use their mainnet coin's logo). */
+export const BTC_LOGO = "/tokens/btc.png";
+const NATIVE_LOGOS: Record<number, string> = {
+  1: "/tokens/eth.svg",
+  11155111: "/tokens/eth.svg",
+  137: "/tokens/pol.png",
+  80002: "/tokens/pol.png",
+  56: "/tokens/bnb.png",
+};
+
+/**
+ * Logo for a token: bundled first (the network's coin, ACF), then the one the PIKS API supplied
+ * (`apiLogo`, only ever a URL on our own server), else null (then a letter icon is shown).
+ */
+export function tokenLogo(chainId: number, address: string | null | undefined, apiLogo?: string | null): string | null {
+  if (!address) return NATIVE_LOGOS[chainId] ?? null;
+  return TOKEN_LOGOS[`${chainId}:${address.toLowerCase()}`] ?? apiLogo ?? null;
 }
 
-/** Token icon (its logo if bundled, else its first letter), with a small badge showing the network's first letter. */
-export function tokenIcon(symbol: string, network: string, logo?: string | null): string {
+/** The network coin's bundled logo (also the network's badge and tile), or null. */
+export function nativeLogo(chainId: number): string | null {
+  return NATIVE_LOGOS[chainId] ?? null;
+}
+
+/** Round logos drawn to the edge (no white backing). */
+const COIN_LOGOS = new Set([...Object.values(NATIVE_LOGOS), BTC_LOGO, USDC_LOGO]);
+
+/**
+ * Token icon (its logo, else its first letter) with a small badge for the network: the network's
+ * logo when `badge` is given (like MetaMask: POL on Polygon), else the network's first letter.
+ */
+export function tokenIcon(symbol: string, network: string, logo?: string | null, badge?: string | null): string {
   const face = logo ? `<img src="${esc(logo)}" alt="" />` : esc(symbol.slice(0, 1).toUpperCase());
-  return `<span class="token-icon${logo ? " has-logo" : ""}">${face}<span class="chain-badge">${esc(network.slice(0, 1).toUpperCase())}</span></span>`;
+  // Coin logos are round and drawn to the edge; others (ACF, API logos) sit on white.
+  const cls = logo ? (COIN_LOGOS.has(logo) ? " has-logo clear" : " has-logo") : "";
+  const mark = badge
+    ? `<span class="chain-badge has-logo" title="${esc(network)}"><img src="${esc(badge)}" alt="" /></span>`
+    : `<span class="chain-badge">${esc(network.slice(0, 1).toUpperCase())}</span>`;
+  return `<span class="token-icon${cls}">${face}${mark}</span>`;
 }
 
 /** Letter icon for a website origin. */
@@ -275,15 +312,17 @@ const NETWORK_COLORS: Record<number, string> = {
   31337: "#d4a72c",
 };
 
-/** Rounded letter tile for a network (no third-party logos). */
+/** A network's tile: its coin's logo for built-in networks, else a rounded letter tile. */
 export function networkIcon(n: { chainId: number; name: string }, size = 32): string {
+  const logo = NATIVE_LOGOS[n.chainId];
+  if (logo) return `<span class="net-tile has-logo" style="width:${size}px;height:${size}px"><img src="${logo}" alt="" /></span>`;
   const bg = NETWORK_COLORS[n.chainId] ?? `hsl(${(n.chainId * 47) % 360} 55% 48%)`;
   return `<span class="net-tile" style="width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.28)}px;font-size:${Math.round(size * 0.44)}px;background:${bg}">${esc(n.name.trim().slice(0, 1).toUpperCase())}</span>`;
 }
 
-/** Bitcoin network tile (orange ₿; testnets slightly muted). */
-export function btcIcon(n: { testnet?: boolean }, size = 32): string {
-  return `<span class="net-tile" style="width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.28)}px;font-size:${Math.round(size * 0.5)}px;background:${n.testnet ? "#b8742a" : "#f7931a"}">₿</span>`;
+/** Bitcoin network tile: the Bitcoin logo. */
+export function btcIcon(_n: { testnet?: boolean }, size = 32): string {
+  return `<span class="net-tile has-logo" style="width:${size}px;height:${size}px"><img src="${BTC_LOGO}" alt="" /></span>`;
 }
 
 /** "https://amoy.polygonscan.com" -> "Polygonscan" */

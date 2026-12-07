@@ -135,6 +135,8 @@ export interface TokenBalance {
   raw: string;
   /** human readable, e.g. "12.5" */
   formatted: string;
+  /** Token logo from the PIKS API (an image URL on our server), when it has one. */
+  logo?: string;
 }
 
 export interface SendRequest {
@@ -159,6 +161,8 @@ export interface FeeQuote {
   maxFeeWei: string;
   /** formatted in the native coin */
   maxFeeFormatted: string;
+  /** likely fee at current gas prices (without the gas-limit safety margin), formatted in the native coin */
+  estimatedFeeFormatted?: string;
   /** amount that will be sent, formatted (set for max sends, where it is computed) */
   amount?: string;
 }
@@ -223,7 +227,16 @@ export interface TxRecord {
   /** ms since epoch */
   timestamp: number;
   origin?: string;
+  /**
+   * What the transaction did, for the activity list (like MetaMask). Missing (older records and
+   * plain history): "receive" for incoming, else "send".
+   */
+  kind?: TxKind;
+  /** kind "approve": the token whose spending cap was set. */
+  approvedToken?: { address: string; symbol: string };
 }
+
+export type TxKind = "send" | "receive" | "approve" | "contract";
 
 export type ApprovalType =
   | "connect"
@@ -307,6 +320,8 @@ export interface WalletState {
   btcNetwork: BtcNetworkId | null;
   /** Touch ID / passkey unlock is set up for this wallet */
   passkeyUnlock: boolean;
+  /** Look up contract calls on Sourcify / 4byte to show what a transaction does (default on). */
+  decodeContractCalls: boolean;
 }
 
 /** Options for navigator.credentials.create() + the follow-up get() when turning on passkey unlock. */
@@ -388,3 +403,25 @@ export interface CoinPrice {
 }
 
 export type CoinPrices = Partial<Record<CoinSymbol, CoinPrice>>;
+
+/** One decoded input of a contract call (values are display strings). */
+export interface DecodedParam {
+  name: string;
+  /** Solidity type, e.g. "uint256", "address", "tuple" */
+  type: string;
+  value: string;
+  /** NatSpec description from the verified source, if any */
+  description?: string;
+  /** Members of a tuple or items of an array */
+  children?: DecodedParam[];
+}
+
+/** A contract call decoded for the confirm screen. */
+export interface DecodedCall {
+  name: string;
+  /** NatSpec notice/details from the verified source, if any */
+  description?: string;
+  params: DecodedParam[];
+  /** "sourcify": verified ABI with real input names; "4byte": function name only, unverified */
+  source: "sourcify" | "4byte";
+}

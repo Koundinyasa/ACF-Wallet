@@ -99,6 +99,9 @@ export class TransactionController {
     }
 
     const maxFeeWei = gas * perGas;
+    // What it will most likely cost: gas without our safety margin, at today's gas price.
+    const current = feeData.gasPrice != null && feeData.gasPrice < perGas ? feeData.gasPrice : perGas;
+    const estimatedWei = (tx.gasLimit ? gas : (gas * 100n) / GAS_BUFFER_PCT) * current;
     return {
       tx: filled,
       fee: {
@@ -107,6 +110,7 @@ export class TransactionController {
         maxPriorityFeePerGas: (filled.maxPriorityFeePerGas ?? 0n).toString(),
         maxFeeWei: maxFeeWei.toString(),
         maxFeeFormatted: formatUnits(maxFeeWei, network.nativeDecimals),
+        estimatedFeeFormatted: formatUnits(estimatedWei, network.nativeDecimals),
       },
     };
   }
@@ -343,15 +347,31 @@ export class TransactionController {
     };
   }
 
-  /** Checks receipts for pending transactions. Call from an alarm / timer. */
+  /**
+   * Checks receipts for pending transactions. Call from an alarm / timer.
+   * A transaction with no receipt whose nonce has since been used by another mined transaction
+   * (replaced or cancelled from another wallet, or dropped) can never be mined: it becomes
+   * "dropped" instead of staying pending forever (like MetaMask).
+   */
   async refreshPending(chainId: number, owner: string): Promise<TxRecord[]> {
-    const provider = this.networks.provider(chainId);
     const pending = await this.activity.pending(chainId, owner);
+    if (!pending.length) return [];
+    const provider = this.networks.provider(chainId);
     const updated: TxRecord[] = [];
+    let minedNonce: number | undefined;
     for (const r of pending) {
-      const receipt = await provider.getTransactionReceipt(r.hash);
-      if (!receipt) continue;
-      const next: TxRecord = { ...r, status: receipt.status === 1 ? "confirmed" : "failed" };
+      let receipt = await provider.getTransactionReceipt(r.hash);
+      let status: TxRecord["status"] | null = receipt ? (receipt.status === 1 ? "confirmed" : "failed") : null;
+      if (!status && r.nonce !== undefined) {
+        minedNonce ??= await provider.getTransactionCount(r.from, "latest");
+        if (minedNonce > r.nonce) {
+          // Ask once more: ours may have been mined between the two calls.
+          receipt = await provider.getTransactionReceipt(r.hash);
+          status = receipt ? (receipt.status === 1 ? "confirmed" : "failed") : "dropped";
+        }
+      }
+      if (!status) continue;
+      const next: TxRecord = { ...r, status };
       await this.activity.upsert(next, owner);
       updated.push(next);
     }

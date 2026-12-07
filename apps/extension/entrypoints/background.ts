@@ -1,11 +1,16 @@
-import { AcfWallet, DEFAULT_NETWORKS, ProviderRpcError, isWalletApiMethod, type WalletEvent } from "@acf/core";
+import { AcfWallet, DEFAULT_NETWORKS, PiksApi, ProviderRpcError, isWalletApiMethod, type WalletEvent } from "@acf/core";
 import { browser, type Browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { chromePlatform } from "../lib/chrome-storage";
 import { DRAFT_KEY, DRAFT_TTL_MS, isPendingConfirmation, type DraftSummary } from "../lib/draft";
 import { getSidePanelDefault, setToolbarMode, sidePanelApi } from "../lib/view-mode";
 import {
+  KEEPALIVE_PORT,
+  PANEL_PORT,
   PROVIDER_PORT,
+  type BackgroundToPanel,
+  type PanelShowing,
+  type PanelToBackground,
   type ApiRequestMsg,
   type ApiResponseMsg,
   type BackgroundToPage,
@@ -17,6 +22,7 @@ const AUTO_LOCK_MINUTES = 15;
 const APPROVAL_WIDTH = 380;
 const APPROVAL_HEIGHT = 640;
 const ALARM_PENDING = "acf-pending-tx";
+const ALARM_UPDATE_CHECK = "update-check";
 const ALARM_AUTOLOCK = "acf-autolock";
 const ALARM_BADGE = "acf-badge-refresh";
 
@@ -27,6 +33,11 @@ export default defineBackground({
     // so we register them first and await the wallet inside each handler.
     // Localhost (31337) is for development only: available in `pnpm dev` and debug builds.
     const devBuild = import.meta.env.DEV || import.meta.env.VITE_ACF_DEBUG === "1";
+    /** Requests being handled right now (dApp + wallet UI). Updates never restart PIKS in the middle of one. */
+    let busy = 0;
+    /** Time of the last dApp request. A dApp flow (approve -> wait -> contribute) is never cut in half. */
+    let lastDappActivity = 0;
+    const DAPP_QUIET_MS = 10 * 60_000;
     // ----------------------------------------------------------- side panel <-> toolbar icon
     // Like MetaMask: while the side panel is open, the toolbar icon closes it (instead of opening
     // the popup). Windows with an open panel are kept in session storage so this survives the
@@ -97,6 +108,10 @@ export default defineBackground({
       // Touch ID / passkey unlock is bound to this extension. Chrome uses the full extension
       // origin ("chrome-extension://<id>") as the WebAuthn RP id for extension pages.
       passkey: { rpId: browser.runtime.getURL("/").replace(/\/$/, ""), origin: browser.runtime.getURL("/").replace(/\/$/, "") },
+      // History, auto-detected tokens, logos and prices for any token (set at build time).
+      piksApi: import.meta.env.VITE_PIKS_API_URL
+        ? new PiksApi(import.meta.env.VITE_PIKS_API_URL, undefined, undefined, browser.runtime.getURL("/").replace(/\/$/, ""))
+        : undefined,
     });
     const ports = new Map<Browser.runtime.Port, string>();
     let approvalWindowId: number | null = null;
@@ -134,6 +149,33 @@ export default defineBackground({
     // ----------------------------------------------------------- dApp provider (content script ports)
 
     browser.runtime.onConnect.addListener((port) => {
+      // The approval window's pings: each message keeps this service worker alive. They do not
+      // touch the auto-lock timer (only real use of the wallet does).
+      if (port.name === KEEPALIVE_PORT) {
+        if (!port.sender?.url?.startsWith(browser.runtime.getURL("/"))) return port.disconnect();
+        port.onMessage.addListener(() => {});
+        return;
+      }
+      if (port.name === PANEL_PORT) {
+        if (!port.sender?.url?.startsWith(browser.runtime.getURL("/"))) return port.disconnect();
+        port.onMessage.addListener((msg: PanelToBackground) => {
+          if (msg?.type !== "hello" || !Number.isInteger(msg.windowId)) return;
+          panels.set(port, { windowId: msg.windowId, showing: msg.showing });
+          // A request is waiting with no screen showing it (it arrived just before the panel opened).
+          if (msg.showing === "wallet") {
+            void walletReady.then((w) => {
+              const shown = approvalWindowId !== null || [...panels.values()].some((p) => p.showing === "approvals");
+              if (w.approvals.list().length && !shown) safePostPanel(port, { type: "show-approvals" });
+            });
+          }
+        });
+        port.onDisconnect.addListener(() => {
+          const info = panels.get(port);
+          panels.delete(port);
+          if (info?.showing === "approvals") void rejectIfNoLongerShown();
+        });
+        return;
+      }
       if (port.name !== PROVIDER_PORT) return;
       const origin = originOf(port.sender);
       if (!origin) return port.disconnect();
@@ -142,14 +184,19 @@ export default defineBackground({
 
       port.onMessage.addListener(async (msg: ProviderRequestMsg) => {
         if (msg?.type !== "request" || typeof msg.id !== "number") return;
-        const wallet = await walletReady;
+        busy++;
+        lastDappActivity = Date.now();
         let reply: BackgroundToPage;
         try {
+          const wallet = await walletReady;
           const result = await wallet.request(origin, msg.payload);
           reply = { type: "response", id: msg.id, result };
         } catch (err) {
           const e = err instanceof ProviderRpcError ? err : new ProviderRpcError(-32603, String((err as Error)?.message ?? err));
           reply = { type: "response", id: msg.id, error: { code: e.code, message: e.message, data: e.data } };
+        } finally {
+          busy--;
+          lastDappActivity = Date.now();
         }
         safePost(port, reply);
       });
@@ -165,7 +212,10 @@ export default defineBackground({
         sendResponse({ ok: false, error: { name: "Forbidden", message: "Not allowed" } } satisfies ApiResponseMsg);
         return false;
       }
-      handleApi(msg).then(sendResponse);
+      busy++;
+      handleApi(msg)
+        .then(sendResponse)
+        .finally(() => busy--);
       return true; // async response
     });
 
@@ -191,7 +241,7 @@ export default defineBackground({
       // To extension pages (popup / approval window), ignore "no receiver" errors.
       browser.runtime.sendMessage({ type: "acf-event", event: e }).catch(() => {});
 
-      if (e.type === "approvalRequested") void openApprovalWindow();
+      if (e.type === "approvalRequested") void showApprovals();
       if (e.type === "accountsChanged") {
         for (const [port, origin] of ports) {
           if (origin === e.origin) safePost(port, { type: "event", event: "accountsChanged", data: e.accounts });
@@ -207,6 +257,39 @@ export default defineBackground({
       }
       if (e.type === "approvalRequested" || e.type === "approvalsChanged") void updateBadge();
       void wallet;
+    }
+
+    /** Open side panels: window id, and whether they show the wallet or the approval screen. */
+    const panels = new Map<Browser.runtime.Port, { windowId: number; showing: PanelShowing }>();
+
+    /**
+     * Where a dApp request is shown: in the side panel when one is open in the window the user is
+     * in (like MetaMask, so there are never two PIKS screens), else in the approval window.
+     */
+    async function showApprovals(): Promise<void> {
+      if (approvalWindowId !== null) return openApprovalWindow(); // already open: bring it forward
+      if ([...panels.values()].some((p) => p.showing === "approvals")) return; // a panel shows the queue
+      const win = await browser.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => undefined);
+      const panel = [...panels].find(([, p]) => p.windowId === win?.id)?.[0];
+      if (panel) {
+        try {
+          panel.postMessage({ type: "show-approvals" });
+          return;
+        } catch {
+          panels.delete(panel); // closed a moment ago: fall back to the window
+        }
+      }
+      return openApprovalWindow();
+    }
+
+    /**
+     * The side panel showing a request was closed (or navigated away): like closing the approval
+     * window, that rejects what is still waiting, unless another screen shows it by now.
+     */
+    async function rejectIfNoLongerShown(): Promise<void> {
+      await new Promise((r) => setTimeout(r, 1500)); // a panel reloading reconnects within this time
+      if (approvalWindowId !== null || [...panels.values()].some((p) => p.showing === "approvals")) return;
+      (await walletReady).approvals.rejectAll();
     }
 
     /** Only one approval window, even when many requests arrive at once (no window flood). */
@@ -262,12 +345,40 @@ export default defineBackground({
     // ----------------------------------------------------------- alarms
 
     browser.alarms.create(ALARM_PENDING, { periodInMinutes: 1 });
+    browser.alarms.create(ALARM_UPDATE_CHECK, { delayInMinutes: 1, periodInMinutes: 60 });
     browser.alarms.onAlarm.addListener(async (alarm) => {
       const wallet = await walletReady;
-      if (alarm.name === ALARM_PENDING) await wallet.refreshPendingTransactions().catch(() => 0);
+      if (alarm.name === ALARM_UPDATE_CHECK) await browser.runtime.requestUpdateCheck().catch(() => {});
+      if (alarm.name === ALARM_PENDING) {
+        await wallet.refreshPendingTransactions().catch(() => 0);
+        await applyUpdateWhenIdle();
+      }
       if (alarm.name === ALARM_AUTOLOCK) await wallet.lock();
       if (alarm.name === ALARM_BADGE) await updateBadge();
     });
+
+    // ----------------------------------------------------------- updates
+    // Chrome already auto-updates from the Web Store, but only checks every few hours and only
+    // switches to a downloaded version when the extension is idle or the browser restarts.
+    // We check hourly and switch as soon as nobody is using PIKS (no open popup, side panel,
+    // tab or approval window, and nothing waiting for approval), so users get fixes quickly.
+    let updateReady = false;
+    browser.runtime.onUpdateAvailable.addListener(() => {
+      updateReady = true;
+      void applyUpdateWhenIdle();
+    });
+
+    async function applyUpdateWhenIdle() {
+      if (!updateReady || busy > 0 || Date.now() - lastDappActivity < DAPP_QUIET_MS) return;
+      const wallet = await walletReady;
+      if (wallet.approvals.list().length > 0 || approvalWindowId !== null) return;
+      const open = await browser.runtime
+        .getContexts({ contextTypes: ["POPUP", "SIDE_PANEL", "TAB"] as Browser.runtime.ContextType[] })
+        .catch(() => [{}]);
+      if (open.length > 0) return; // someone is using PIKS: try again in a minute
+      if (busy > 0 || Date.now() - lastDappActivity < DAPP_QUIET_MS) return; // changed while we checked
+      browser.runtime.reload();
+    }
 
     function resetAutoLock() {
       browser.alarms.create(ALARM_AUTOLOCK, { delayInMinutes: AUTO_LOCK_MINUTES });
@@ -282,6 +393,14 @@ function originOf(sender?: Browser.runtime.MessageSender): string | null {
     return sender.url ? new URL(sender.url).origin : null;
   } catch {
     return null;
+  }
+}
+
+function safePostPanel(port: Browser.runtime.Port, msg: BackgroundToPanel) {
+  try {
+    port.postMessage(msg);
+  } catch {
+    // panel closed
   }
 }
 

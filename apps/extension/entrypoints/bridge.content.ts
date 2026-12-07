@@ -37,11 +37,23 @@ export default defineContentScript({
       if (event.source !== window) return;
       const data = event.data as { target?: string; id?: unknown; payload?: { method?: unknown; params?: unknown } };
       if (data?.target !== TO_BRIDGE || typeof data.id !== "number" || typeof data.payload?.method !== "string") return;
-      port ??= connect();
-      inFlight.add(data.id);
-      port.postMessage({ type: "request", id: data.id, payload: { method: data.payload.method, params: data.payload.params } });
+      try {
+        port ??= connect();
+        inFlight.add(data.id);
+        port.postMessage({ type: "request", id: data.id, payload: { method: data.payload.method, params: data.payload.params } });
+      } catch {
+        // PIKS was updated or reloaded while this page was open: this old script can no longer
+        // reach it. Answer instead of leaving the dApp waiting forever.
+        inFlight.delete(data.id);
+        port = null;
+        toPage({ type: "response", id: data.id, error: { code: 4900, message: "PIKS was updated. Refresh this page to reconnect." } });
+      }
     });
 
-    port = connect();
+    try {
+      port = connect();
+    } catch {
+      port = null; // extension context gone; requests get the "refresh this page" answer
+    }
   },
 });

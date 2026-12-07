@@ -3,6 +3,8 @@ export * from "./errors";
 export * from "./api";
 export * from "./platform";
 export { AcfWallet, type WalletOptions } from "./wallet";
+export { TransactionDecoder, proxyImplementation } from "./tx/decode";
+export { PiksApi, decimalString, type MarketToken } from "./indexer/piks-api";
 
 export * from "./crypto/vault";
 export * from "./crypto/passkey";
@@ -10,7 +12,7 @@ export * from "./keyring/mnemonic";
 export { Keyring, HD_BASE_PATH, type KeyringSecrets } from "./keyring/keyring";
 export * from "./network/networks";
 export { NetworkController } from "./network/network-controller";
-export { TokenController, ERC20_ABI, DEFAULT_TOKENS } from "./tokens/token-controller";
+export { TokenController, ERC20_ABI, DEFAULT_TOKENS, STABLECOINS } from "./tokens/token-controller";
 export { TransactionController, type DappTxParams } from "./tx/transaction-controller";
 export { computeGasOptions, networkStatus, FEE_HISTORY_BLOCKS, type FeeHistory } from "./tx/gas-fees";
 export { ActivityStore, LogsHistorySource, type HistorySource } from "./activity/activity-store";

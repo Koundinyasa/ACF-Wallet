@@ -33,13 +33,16 @@ import { generatePhrase, isValidPhrase, normalizePhrase, pickConfirmationIndexes
 import { NetworkController } from "./network/network-controller";
 import { DEFAULT_CHAIN_ID, DEFAULT_NETWORKS, toHexChainId } from "./network/networks";
 import { PermissionController } from "./permissions/permission-controller";
-import { PriceController } from "./prices/price-controller";
+import { NATIVE_PRICE_KEY, PriceController } from "./prices/price-controller";
 import { ArchiveRpc, PriceHistory } from "./prices/price-history";
 import type { Platform } from "./platform";
 import { handleRpcRequest } from "./rpc/rpc-handler";
 import { TokenController, DEFAULT_TOKENS } from "./tokens/token-controller";
 import { TransactionController } from "./tx/transaction-controller";
+import { TransactionDecoder } from "./tx/decode";
+import type { MarketToken, PiksApi } from "./indexer/piks-api";
 import type {
+  DecodedCall,
   AcfPrice,
   AddressNetwork,
   CoinPrices,
@@ -90,6 +93,13 @@ export interface WalletOptions {
   /** Override the HTTP client used for Bitcoin APIs (tests). */
   btcFetch?: ConstructorParameters<typeof BitcoinController>[0];
   /**
+   * PIKS API (our server in front of Alchemy): full history, auto-detected tokens, logos and prices
+   * for any token. Optional: without it the wallet works from the blockchain alone.
+   */
+  piksApi?: PiksApi;
+  /** Override the HTTP client used for Sourcify / 4byte lookups (tests). */
+  decodeFetch?: ConstructorParameters<typeof TransactionDecoder>[0];
+  /**
    * Passkey (Touch ID) unlock. rpId/origin of the UI pages that run WebAuthn; for an extension:
    * rpId = extension id, origin = chrome-extension://<id>. Omit to disable the feature.
    */
@@ -106,6 +116,8 @@ interface Meta {
   /** Wrong-password counter and lockout (slows down password guessing in the UI). */
   passwordFailures?: number;
   lockoutUntil?: number;
+  /** false = never look up contract calls on Sourcify / 4byte (undefined = on). */
+  decodeContractCalls?: boolean;
 }
 
 /** After this many wrong passwords in a row, each further try waits longer (30 s, 60 s, ... 15 min). */
@@ -137,6 +149,9 @@ export class AcfWallet implements WalletApi {
   readonly prices: PriceController;
   readonly priceHistory: PriceHistory;
   readonly bitcoin: BitcoinController;
+  private decoder: TransactionDecoder;
+  /** Last PIKS API token answer per "chainId:owner" (logos and prices for the screens). */
+  private market = new Map<string, MarketToken[]>();
   private readonly btcNetworks: BtcNetworkConfig[];
   readonly approvals = new ApprovalQueue();
 
@@ -171,6 +186,7 @@ export class AcfWallet implements WalletApi {
     this.prices = new PriceController((chainId) => this.networks.provider(chainId));
     this.priceHistory = new PriceHistory(ArchiveRpc.fromUrls(options.archiveRpcUrls), () => this.prices.acfPrice());
     this.bitcoin = new BitcoinController(options.btcFetch);
+    this.decoder = new TransactionDecoder(options.decodeFetch);
     this.btcNetworks = options.btcNetworks ?? BTC_NETWORKS;
 
     this.approvals.onChange((e) => {
@@ -235,6 +251,7 @@ export class AcfWallet implements WalletApi {
       selectedAddress: this.keyring ? this.meta.selectedAddress : null,
       btcNetwork: this.meta.btcNetwork ?? null,
       passkeyUnlock: !!this.vault?.passkey,
+      decodeContractCalls: this.meta.decodeContractCalls !== false,
     };
   }
 
@@ -784,7 +801,42 @@ export class AcfWallet implements WalletApi {
   // ---------------------------------------------------------------- assets
 
   async getBalances(address?: string): Promise<TokenBalance[]> {
-    return this.tokens.balances(this.selected(address));
+    const owner = this.selected(address);
+    const chainId = this.networks.chainId;
+    const market = await this.syncMarket(owner, chainId);
+    const balances = await this.tokens.balances(owner, chainId);
+    if (!market.length) return balances;
+    const logos = new Map(market.filter((t) => t.address && t.logo).map((t) => [t.address!.toLowerCase(), t.logo!]));
+    return balances.map((b) => {
+      const logo = b.address ? logos.get(b.address.toLowerCase()) : undefined;
+      return logo ? { ...b, logo } : b;
+    });
+  }
+
+  /**
+   * Asks the PIKS API what the account holds and adds new tokens to the list (like MetaMask's
+   * token detection). On mainnets only tokens with a market price are added, which keeps out
+   * worthless airdropped spam; test networks have no prices, so there every token is added.
+   * Lookalike (scam) tokens and tokens the user removed are never added.
+   * Best-effort: without the API, or when it fails, the wallet carries on with its own list.
+   */
+  private async syncMarket(owner: string, chainId: number): Promise<MarketToken[]> {
+    const api = this.options.piksApi;
+    if (!api) return [];
+    try {
+      const market = await api.tokens(chainId, owner);
+      this.market.set(`${chainId}:${owner.toLowerCase()}`, market);
+      const testnet = this.networks.find(chainId)?.testnet === true;
+      await this.tokens.addDetected(
+        market
+          .filter((t) => t.address && !t.suspicious && (testnet || t.price))
+          .map((t) => ({ chainId, address: t.address!, symbol: t.symbol, name: t.name, decimals: t.decimals })),
+        chainId,
+      );
+      return market;
+    } catch {
+      return this.market.get(`${chainId}:${owner.toLowerCase()}`) ?? [];
+    }
   }
 
   async getTokens(): Promise<Token[]> {
@@ -805,7 +857,19 @@ export class AcfWallet implements WalletApi {
 
   /** USD prices for tokens on the current network, keyed by lowercase token address. */
   async getPrices(): Promise<Record<string, string>> {
-    return this.prices.prices(this.networks.chainId);
+    const chainId = this.networks.chainId;
+    const owner = this.meta.selectedAddress;
+    const [own, market] = await Promise.all([
+      this.prices.prices(chainId),
+      owner ? this.syncMarket(owner, chainId) : Promise.resolve([] as MarketToken[]),
+    ]);
+    // Our own sources (Chainlink, the ACF pool) win; the API fills in every other token.
+    for (const t of market) {
+      if (!t.price || t.suspicious) continue;
+      const k = t.address ? t.address.toLowerCase() : NATIVE_PRICE_KEY;
+      own[k] ??= t.price;
+    }
+    return own;
   }
 
   async getCoinPrices(): Promise<CoinPrices> {
@@ -842,12 +906,33 @@ export class AcfWallet implements WalletApi {
     return { hash: await this.tx.send(keyring, tx, record) };
   }
 
+  /**
+   * Function name and inputs of a pending dApp transaction, looked up like MetaMask does
+   * (proxy check, Sourcify, then 4byte). null when turned off, not a contract call, or unknown.
+   */
+  async decodeTransaction(approvalId: string): Promise<DecodedCall | null> {
+    this.requireKeyring();
+    if (this.meta.decodeContractCalls === false) return null;
+    const approval = this.approvals.list().find((a) => a.id === String(approvalId));
+    if (!approval || approval.type !== "send_transaction") return null;
+    const p = approval.params as { to?: string | null; data?: string; chainId?: number };
+    if (!p.to || typeof p.data !== "string" || typeof p.chainId !== "number") return null;
+    return this.decoder.decode({ data: p.data, to: p.to, chainId: p.chainId, provider: this.networks.provider(p.chainId) });
+  }
+
+  async setDecodeContractCalls(enabled: boolean): Promise<void> {
+    this.meta.decodeContractCalls = enabled === true;
+    await this.saveMeta();
+    await this.emitState();
+  }
+
   async getActivity(address?: string): Promise<TxRecord[]> {
     const owner = this.selected(address);
     const chainId = this.networks.chainId;
-    if (this.options.historySource) {
+    const source = this.options.historySource ?? this.options.piksApi?.historySource();
+    if (source) {
       try {
-        const remote = await this.options.historySource.fetch({
+        const remote = await source.fetch({
           chainId,
           address: owner,
           tokens: await this.tokens.list(chainId),
@@ -861,11 +946,15 @@ export class AcfWallet implements WalletApi {
     return this.activity.list(chainId, owner);
   }
 
+  /** Every account on every network, not just the one on screen (a send can outlive a network switch). */
   async refreshPendingTransactions(): Promise<number> {
     if (!this.keyring) return 0;
     let n = 0;
-    for (const a of this.keyring.accounts()) {
-      n += (await this.tx.refreshPending(this.networks.chainId, a.address)).length;
+    for (const network of this.networks.list()) {
+      for (const a of this.keyring.accounts()) {
+        // One network failing (RPC down) must not stop the others.
+        n += (await this.tx.refreshPending(network.chainId, a.address).catch(() => [])).length;
+      }
     }
     return n;
   }

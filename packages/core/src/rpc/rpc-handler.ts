@@ -3,7 +3,7 @@ import { hasDeceptiveChars, sanitizeLabel } from "../sanitize";
 import { ProviderRpcError, WalletError, rpcErrors } from "../errors";
 import { parseChainId, toHexChainId } from "../network/networks";
 import type { DappTxParams } from "../tx/transaction-controller";
-import type { Eip1193Request, NetworkConfig } from "../types";
+import type { Eip1193Request, NetworkConfig, TxRecord } from "../types";
 import type { AcfWallet } from "../wallet";
 
 /** Read-only methods forwarded to the RPC node unchanged. */
@@ -169,7 +169,7 @@ async function signTypedDataV4(wallet: AcfWallet, origin: string, args: unknown[
     primaryType: typed.primaryType ?? null,
     domain: typed.domain,
     message: typed.message,
-    warnings: typedDataWarnings(typed.primaryType, typed.message),
+    warnings: trustedOrigin(origin) ? [] : typedDataWarnings(typed.primaryType, typed.message),
   });
   if (!decision.approved) throw rpcErrors.userRejected();
   return wallet.requireKeyring().signTypedData(from, typed as never);
@@ -196,7 +196,16 @@ async function sendTransaction(wallet: AcfWallet, origin: string, args: unknown[
     estimateError = (await wallet.tx.explainFailure(err, tx, chainId)).message;
   }
 
+  const data = tx.data ? String(tx.data) : "0x";
+  const [nonce, tokenApproval, tokenTransfer] = await Promise.all([
+    wallet.tx.nextNonce(getAddress(String(tx.from)), chainId).catch(() => null),
+    tokenApprovalDetails(wallet, tx.to ? String(tx.to) : null, data, chainId),
+    tokenTransferDetails(wallet, tx.to ? String(tx.to) : null, data, chainId),
+  ]);
+
   const decision = await wallet.approvals.request(origin, "send_transaction", {
+    nonce,
+    tokenApproval,
     from: tx.from,
     to: tx.to ?? null,
     value: (tx.value ?? 0n).toString(),
@@ -204,10 +213,10 @@ async function sendTransaction(wallet: AcfWallet, origin: string, args: unknown[
     chainId,
     fee,
     estimateError,
-    warnings: txWarnings(tx.data ? String(tx.data) : "0x"),
+    warnings: trustedOrigin(origin) ? [] : txWarnings(tx.data ? String(tx.data) : "0x"),
   });
   if (!decision.approved) throw rpcErrors.userRejected();
-  return wallet.tx.send(wallet.requireKeyring(), tx, wallet.tx.dappRecord(tx, chainId), origin);
+  return wallet.tx.send(wallet.requireKeyring(), tx, activityRecord(wallet.tx.dappRecord(tx, chainId), data, tokenApproval, tokenTransfer), origin);
 }
 
 async function switchChain(wallet: AcfWallet, origin: string, args: unknown[]): Promise<null> {
@@ -294,6 +303,82 @@ function displayMessage(data: string): { text: string; warning?: string } {
     };
   }
   return { text };
+}
+
+/**
+ * For approve / increaseAllowance on an ERC-20: the token (read from the contract), spender and
+ * amount, so the approval window can show a "Spending cap request". null for anything else.
+ */
+/**
+ * What the activity list should say for a dApp transaction (like MetaMask): an ERC-20 approve is
+ * "Approved spending cap", an ERC-20 transfer is a token send with its real amount and recipient,
+ * any other call is "Contract interaction", no data is a plain send.
+ */
+function activityRecord(
+  base: Omit<TxRecord, "hash" | "status" | "timestamp">,
+  data: string,
+  approval: Awaited<ReturnType<typeof tokenApprovalDetails>>,
+  transfer: Awaited<ReturnType<typeof tokenTransferDetails>>,
+): Omit<TxRecord, "hash" | "status" | "timestamp"> {
+  if (approval) return { ...base, kind: "approve", approvedToken: { address: approval.token.address, symbol: approval.token.symbol } };
+  if (transfer && BigInt(base.value) === 0n) {
+    return {
+      ...base,
+      kind: "send",
+      to: transfer.to,
+      direction: transfer.to.toLowerCase() === base.from.toLowerCase() ? "self" : "out",
+      token: transfer.token.address,
+      symbol: transfer.token.symbol,
+      decimals: transfer.token.decimals,
+      value: transfer.amount,
+    };
+  }
+  return { ...base, kind: data.length > 2 ? "contract" : "send" };
+}
+
+/** ERC-20 transfer(to, amount) sent by a dApp: the token, recipient and amount; else null. */
+async function tokenTransferDetails(wallet: AcfWallet, to: string | null, data: string, chainId: number) {
+  if (!to || data.slice(0, 10).toLowerCase() !== "0xa9059cbb" || data.length !== 10 + 128) return null;
+  try {
+    const [recipient, amount] = AbiCoder.defaultAbiCoder().decode(["address", "uint256"], "0x" + data.slice(10)) as unknown as [string, bigint];
+    const token = (await wallet.tokens.find(to, chainId)) ?? (await wallet.tokens.lookup(to, chainId));
+    return { token: { address: token.address, symbol: token.symbol, decimals: token.decimals }, to: getAddress(recipient), amount: amount.toString() };
+  } catch {
+    return null; // not an ERC-20: shown as a contract interaction
+  }
+}
+
+async function tokenApprovalDetails(wallet: AcfWallet, to: string | null, data: string, chainId: number) {
+  const sel = data.slice(0, 10).toLowerCase();
+  if (!to || (sel !== "0x095ea7b3" && sel !== "0x39509351")) return null;
+  try {
+    const [spender, amount] = AbiCoder.defaultAbiCoder().decode(["address", "uint256"], "0x" + data.slice(10)) as unknown as [string, bigint];
+    const token = await wallet.tokens.lookup(to, chainId);
+    return {
+      token: { address: token.address, symbol: token.symbol, decimals: token.decimals },
+      spender: getAddress(spender),
+      amount: amount.toString(),
+      unlimited: amount >= UNLIMITED,
+      increase: sel === "0x39509351",
+    };
+  } catch {
+    return null; // not a real ERC-20 (e.g. an NFT approve): shown as a normal transaction
+  }
+}
+
+/**
+ * Alance Finance's own sites. Their approvals and permits are expected, so the generic
+ * "scam sites use these" warnings are not shown there. Exact origins only (https, exact host):
+ * look-alike domains and other subdomains still get every warning.
+ */
+export const TRUSTED_ORIGINS: ReadonlySet<string> = new Set([
+  "https://alancefinance.com",
+  "https://www.alancefinance.com",
+  "https://dev.alancefinance.com",
+]);
+
+export function trustedOrigin(origin: string): boolean {
+  return TRUSTED_ORIGINS.has(origin);
 }
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;

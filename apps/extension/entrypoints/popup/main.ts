@@ -20,6 +20,7 @@ import { api, onWalletEvent } from "../../lib/api-client";
 import { DRAFT_KEY, DRAFT_TTL_MS } from "../../lib/draft";
 import { biometricName, isPasskeyCancel, passkeySupported, setupPasskey, unlockWithPasskey } from "../../lib/passkey-client";
 import { getSidePanelDefault, openInTab, openSidePanel, setSidePanelDefault, sidePanelApi, viewMode } from "../../lib/view-mode";
+import { PANEL_APPROVAL_URL, linkPanel } from "../../lib/panel-link";
 import { $, esc } from "../../lib/dom";
 import {
   ACF_LOGO,
@@ -44,6 +45,8 @@ import {
   toast,
   tokenIcon,
   tokenLogo,
+  BTC_LOGO,
+  nativeLogo,
   usdValue,
 } from "../../lib/ui";
 
@@ -84,6 +87,9 @@ type View =
   | "address-book"
   | "contact-edit"
   | "token";
+
+/** Context of the last render, for pages opened on top of a screen (transaction details). */
+let lastCtx: Ctx | null = null;
 
 /** Account shown on the Account details pages. */
 let detailsAddress = "";
@@ -147,6 +153,8 @@ async function render() {
   const account = accounts.find((a) => a.address === state.selectedAddress) ?? accounts[0]!;
   const btc = state.btcNetwork ? (btcNetworks.find((n) => n.id === state.btcNetwork) ?? null) : null;
   const ctx: Ctx = { state, accounts, networks, network, account, btcNetworks, btc };
+  lastCtx = ctx;
+  closeTxDetail();
   saveDraft();
 
   switch (view) {
@@ -808,15 +816,25 @@ function renderBackup() {
   $("#later").addEventListener("click", () => void remindBackupLater());
 }
 
+/**
+ * Step 2, like MetaMask: the phrase is shown in order with a few words missing, and the user taps
+ * the missing words (shuffled) into the blanks. Tapping a filled blank puts its word back.
+ */
 function renderBackupConfirm(b: { phrase: string[]; confirmIndexes: number[] }) {
+  const blanks = [...b.confirmIndexes].sort((x, y) => x - y);
+  // Choices carry their own id, so a word that appears twice in the phrase still works.
+  const choices = shuffle(blanks.map((index, id) => ({ id, word: b.phrase[index]! })));
+  /** Blank index -> choice id placed there. */
+  const filled = new Map<number, number>();
+  const active = () => blanks.find((i) => !filled.has(i));
+
   app.innerHTML = `<div class="screen" data-scope>
     <div class="titlebar"><button class="icon-btn" id="backup-back" title="Back">${icon.back()}</button><h1>Confirm your phrase</h1><span class="icon-btn placeholder" aria-hidden="true"></span></div>
     <div class="scroll"><div class="pad stack" style="padding-top:16px;padding-bottom:16px">
       <div class="step-label">Step 2 of 2 · Confirm your recovery phrase</div>
-      <p class="muted" style="margin:0">Enter these words from your phrase to show you've saved it correctly.</p>
-      ${b.confirmIndexes
-        .map((i) => `<label class="field"><span>Word #${i + 1}</span><input class="input" data-idx="${i}" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>`)
-        .join("")}
+      <p class="muted" style="margin:0">Select the missing words in the correct order.</p>
+      <div class="words compact confirm-grid" id="confirm-grid"></div>
+      <div class="word-choices" id="word-choices"></div>
     </div></div>
     <div class="footer stack">
       <div class="error center" data-error></div>
@@ -824,35 +842,53 @@ function renderBackupConfirm(b: { phrase: string[]; confirmIndexes: number[] }) 
       <button class="link-btn center" id="later">Remind me later</button>
     </div>
   </div>`;
-  const inputs = [...document.querySelectorAll<HTMLInputElement>("[data-idx]")];
-  inputs[0]?.focus();
-  const update = () => {
-    $<HTMLButtonElement>("#confirm").disabled = inputs.some((el) => !el.value.trim());
-    $("[data-error]").textContent = "";
+
+  const draw = (wrong: Set<number> = new Set()) => {
+    const next = active();
+    $("#confirm-grid").innerHTML = b.phrase
+      .map((w, i) => {
+        if (!blanks.includes(i)) return `<span><i>${i + 1}</i>${esc(w)}</span>`;
+        const c = filled.has(i) ? choices.find((x) => x.id === filled.get(i)) : undefined;
+        const cls = ["blank", c ? "filled" : "", i === next ? "active" : "", wrong.has(i) ? "invalid" : ""].filter(Boolean).join(" ");
+        return `<button type="button" class="${cls}" data-blank="${i}" ${c ? `title="Remove ${esc(c.word)}"` : "tabindex=\"-1\""}><i>${i + 1}</i>${c ? esc(c.word) : "&nbsp;"}</button>`;
+      })
+      .join("");
+    const used = new Set(filled.values());
+    $("#word-choices").innerHTML = choices
+      .map((c) => `<button type="button" class="word-choice" data-choice="${c.id}" ${used.has(c.id) ? "disabled" : ""}>${esc(c.word)}</button>`)
+      .join("");
+    $<HTMLButtonElement>("#confirm").disabled = filled.size < blanks.length;
+    document.querySelectorAll<HTMLButtonElement>("[data-choice]").forEach((el) =>
+      el.addEventListener("click", () => {
+        const at = active();
+        if (at === undefined) return;
+        filled.set(at, Number(el.dataset.choice));
+        $("[data-error]").textContent = "";
+        draw();
+      }),
+    );
+    document.querySelectorAll<HTMLButtonElement>("[data-blank].filled").forEach((el) =>
+      el.addEventListener("click", () => {
+        filled.delete(Number(el.dataset.blank));
+        $("[data-error]").textContent = "";
+        draw();
+      }),
+    );
   };
-  inputs.forEach((el, n) => {
-    el.addEventListener("input", update);
-    // Enter moves to the next word, then confirms.
-    el.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter") return;
-      if (n < inputs.length - 1) inputs[n + 1]!.focus();
-      else $<HTMLButtonElement>("#confirm").click();
-    });
-  });
+  draw();
+
   $("#backup-back").addEventListener("click", () => {
     backupStep = "words";
     renderBackup();
   });
   onClick(document.querySelector("#confirm"), async () => {
-    const answers = inputs.map((el) => ({ index: Number(el.dataset.idx), word: el.value }));
+    const answers = blanks.map((index) => ({ index, word: choices.find((c) => c.id === filled.get(index))?.word ?? "" }));
     try {
       await api.confirmBackup(answers);
     } catch (err) {
-      // Point at the first wrong word so the user can see what to fix.
-      const wrong = inputs.find((el) => el.value.trim().toLowerCase() !== b.phrase[Number(el.dataset.idx)]);
-      inputs.forEach((el) => el.classList.toggle("invalid", el === wrong));
-      wrong?.focus();
-      throw err;
+      // Show which blanks are wrong so the user can tap them out and try again.
+      draw(new Set(answers.filter((a) => a.word !== b.phrase[a.index]).map((a) => a.index)));
+      throw new Error("Some words are in the wrong place. Tap them to remove, then try again.");
     }
     backup = null;
     backupStep = "words";
@@ -862,6 +898,18 @@ function renderBackupConfirm(b: { phrase: string[]; confirmIndexes: number[] }) 
     await render();
   });
   $("#later").addEventListener("click", () => void remindBackupLater());
+}
+
+/** Random order (crypto randomness, Fisher-Yates). */
+function shuffle<T>(items: T[]): T[] {
+  const out = [...items];
+  const buf = new Uint32Array(1);
+  for (let i = out.length - 1; i > 0; i--) {
+    crypto.getRandomValues(buf);
+    const j = buf[0]! % (i + 1);
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
 }
 
 /** Asks for the password before showing the phrase for a later backup. */
@@ -1097,13 +1145,6 @@ function renderHome(ctx: Ctx) {
   const btcAddress = btc ? (account.btc?.[btc.id] ?? null) : null;
   /** Address shown in the header pill: the Bitcoin one while Bitcoin is shown. */
   const shownAddress = btc ? (btcAddress ?? account.address) : account.address;
-  const explorerAddressUrl = btc
-    ? btcAddress
-      ? `${btc.explorerUrl}/address/${btcAddress}`
-      : null
-    : network.explorerUrl
-      ? `${network.explorerUrl.replace(/\/$/, "")}/address/${account.address}`
-      : null;
   app.innerHTML = `<div class="screen">
     <div class="topbar">
       <div class="grow">
@@ -1112,7 +1153,7 @@ function renderHome(ctx: Ctx) {
       </div>
       ${viewMode === "popup" && sidePanelApi() ? `<button class="icon-btn" id="open-panel" title="Open in side panel (stays open while you browse)">${icon.sidePanel()}</button>` : ""}
       <button class="icon-btn" id="lock" title="Lock wallet">${icon.lock()}</button>
-      <button class="icon-btn" id="menu" title="Settings">${icon.menu()}${state.backedUp ? "" : `<span class="dot">1</span>`}</button>
+      <button class="icon-btn" id="menu" title="${state.backedUp ? "Settings" : "Settings · back up your recovery phrase"}">${icon.menu()}${state.backedUp ? "" : `<span class="dot attention" aria-label="Recovery phrase not backed up"></span>`}</button>
     </div>
     <div class="scroll">
       <div class="balance">
@@ -1123,7 +1164,6 @@ function renderHome(ctx: Ctx) {
         <button class="action" id="act-send">${icon.send()}<span>Send</span></button>
         <button class="action" id="act-receive">${icon.receive()}<span>Receive</span></button>
         <button class="action soon" id="act-swap" aria-disabled="true" title="Swap is coming soon">${icon.swap()}<span>Swap</span><em class="soon-pill">Soon</em></button>
-        <button class="action" id="act-explorer" ${explorerAddressUrl ? "" : "disabled"}>${icon.explorer()}<span>Explorer</span></button>
       </div>
       ${
         state.backedUp
@@ -1135,28 +1175,32 @@ function renderHome(ctx: Ctx) {
       }
       <div class="pad" style="margin-bottom:16px">
         <div class="card price-card" id="acf-price-card">
-          <div class="row" style="gap:14px;align-items:flex-start">
-            <img class="acf-tile acf-logo" src="${ACF_LOGO}" alt="ACF" />
-            <span class="grow">
-              <div class="price-label">ACF price <span class="live"><span class="live-dot"></span>Live</span></div>
-              <div class="price-value" id="acf-price"><span class="spinner" style="display:inline-block;width:16px;height:16px"></span></div>
-              <div class="price-change" id="acf-change">&nbsp;</div>
-            </span>
+          <img class="acf-tile acf-logo" src="${ACF_LOGO}" alt="ACF" />
+          <div class="pc-left">
+            <div class="price-label">ACF</div>
+            <div class="price-value" id="acf-price"><span class="spinner" style="display:inline-block;width:16px;height:16px"></span></div>
           </div>
-          <div class="range-tabs" role="tablist">
-            ${(["24h", "7d", "1m"] as const)
-              .map((w) => `<button class="range-tab ${w === priceWindow ? "active" : ""}" data-range="${w}" role="tab">${w.toUpperCase()}</button>`)
-              .join("")}
+          <div class="pc-right">
+            <div class="range-tabs" role="tablist" aria-label="Price change period">
+              ${(["24h", "7d", "1m"] as const)
+                .map((w) => `<button class="range-tab ${w === priceWindow ? "active" : ""}" data-range="${w}" role="tab">${w.toUpperCase()}</button>`)
+                .join("")}
+            </div>
+            <div class="price-change" id="acf-change"></div>
           </div>
         </div>
       </div>
-      <div class="tabs"><button class="tab active">Tokens</button></div>
-      <div class="toolbar">${networkChip(shownName(ctx))}<span class="spacer"></span>${ctx.btc ? "" : `<button class="icon-btn" id="import-toggle" title="Import token">${icon.plus()}</button>`}</div>
+      <div class="tabs" role="tablist">
+        <button class="tab ${homeTab === "tokens" ? "active" : ""}" data-home-tab="tokens" role="tab">Tokens</button>
+        <button class="tab ${homeTab === "activity" ? "active" : ""}" data-home-tab="activity" role="tab">Activity</button>
+      </div>
+      <div class="toolbar">${networkChip(shownName(ctx))}<span class="spacer"></span>${ctx.btc || homeTab === "activity" ? "" : `<button class="icon-btn" id="import-toggle" title="Import token">${icon.plus()}</button>`}</div>
       <div class="pad stack hidden" id="import-form" data-scope style="padding-top:8px;padding-bottom:8px">
         <div class="row"><input class="input grow" id="token-addr" placeholder="Token contract address 0x…" spellcheck="false" /><button class="btn small" id="import-token">Import</button></div>
         <div class="error" data-error></div>
       </div>
-      <div id="balances"></div>
+      <div id="balances" class="${homeTab === "activity" ? "hidden" : ""}"></div>
+      <div id="home-activity" class="${homeTab === "activity" ? "" : "hidden"}"><div class="empty"><span class="spinner"></span></div></div>
     </div>
     ${bottomNav("home")}
   </div>`;
@@ -1183,7 +1227,6 @@ function renderHome(ctx: Ctx) {
   });
   $("#act-receive").addEventListener("click", () => go("receive"));
   $("#act-swap").addEventListener("click", () => toast("Swap is coming soon"));
-  $("#act-explorer").addEventListener("click", () => explorerAddressUrl && window.open(explorerAddressUrl, "_blank"));
   document.querySelector("#backup-now")?.addEventListener("click", () => go("unlock-backup"));
   document.querySelector("#import-toggle")?.addEventListener("click", () => {
     $("#import-form").classList.toggle("hidden");
@@ -1202,13 +1245,14 @@ function renderHome(ctx: Ctx) {
     const el = $("#acf-change");
     const c = changes?.windows[priceWindow];
     if (!c) {
-      el.innerHTML = `<span class="muted">${changes === null ? "&nbsp;" : "Change unavailable"}</span>`;
+      el.innerHTML = changes === null ? "" : `<span class="muted small" title="Change unavailable">—</span>`;
+      el.title = "";
       return;
     }
     const dir = c.changePct.startsWith("-") ? "down" : /[1-9]/.test(c.changePct) ? "up" : "flat";
-    const arrow = dir === "down" ? "▼" : dir === "up" ? "▲" : "";
-    const label = c.sinceLaunch ? "since launch" : { "24h": "past 24 hours", "7d": "past 7 days", "1m": "past 30 days" }[priceWindow];
-    el.innerHTML = `<span class="chg ${dir}">${arrow} ${esc(c.changePct.replace("-", ""))}%</span> <span class="muted">${esc(label)}</span>`;
+    const arrow = dir === "down" ? "▼ " : dir === "up" ? "▲ " : "";
+    // The selected 24H / 7D / 1M button says which period; only "since launch" needs words.
+    el.innerHTML = `<span class="chg ${dir}">${arrow}${esc(c.changePct.replace("-", ""))}%</span>${c.sinceLaunch ? ` <span class="muted small">since launch</span>` : ""}`;
     el.title = `${c.sinceLaunch ? "Pool launched" : "Then"} ${new Date(c.blockTime * 1000).toLocaleString()}: ${c.then} AUSD (block ${c.block})`;
   };
   document.querySelectorAll<HTMLElement>("[data-range]").forEach((b) =>
@@ -1227,11 +1271,12 @@ function renderHome(ctx: Ctx) {
     try {
       const p = await api.getAcfPrice();
       if (homeSeq !== seq) return;
-      $("#acf-price").textContent = formatUsd(p.price, 4);
+      // Cents like the token rows ($1.00); 4 decimals only below $1 so small prices don't read $0.00.
+      $("#acf-price").textContent = priceLabel(p.price);
       $("#acf-price").title = `1 ACF = ${p.price} ${p.quote} · updated ${new Date(p.updatedAt).toLocaleTimeString()}`;
     } catch {
       if (homeSeq !== seq) return;
-      $("#acf-price").innerHTML = `<span class="muted" style="font-size:15px">Price unavailable</span>`;
+      $("#acf-price").innerHTML = `<span class="muted">Price unavailable</span>`;
     }
   };
   const loadChanges = async () => {
@@ -1251,6 +1296,15 @@ function renderHome(ctx: Ctx) {
     void loadPrice();
     void loadChanges();
   }, PRICE_REFRESH_MS);
+
+  document.querySelectorAll<HTMLElement>("[data-home-tab]").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (b.dataset.homeTab === homeTab) return;
+      homeTab = b.dataset.homeTab as "tokens" | "activity";
+      void render();
+    }),
+  );
+  if (homeTab === "activity") void loadHomeActivity(btc, btcAddress, network, account.address);
 
   if (btc) {
     void loadBtcHome(btc, btcAddress);
@@ -1292,7 +1346,7 @@ function renderHome(ctx: Ctx) {
         const price = priceOf(b);
         const amount = `${formatAmount(b.formatted, 6)} ${b.symbol}`;
         return `<div class="list-item clickable" data-token="${esc(b.address ?? "")}" role="button" tabindex="0" title="${esc(b.symbol)} details">
-          ${tokenIcon(b.symbol, network.name, tokenLogo(network.chainId, b.address))}
+          ${tokenIcon(b.symbol, network.name, tokenLogo(network.chainId, b.address, b.logo), nativeLogo(network.chainId))}
           <span class="grow"><div class="primary ellipsis">${esc(b.symbol)}</div><div class="secondary ellipsis">${esc(price ? priceLabel(price) : b.name)}</div></span>
           ${
             price
@@ -1304,6 +1358,31 @@ function renderHome(ctx: Ctx) {
       .join("");
     bindTokenRows();
   })();
+}
+
+/** Home tab: "tokens" (balances) or "activity" (every transaction on this network, like MetaMask). */
+let homeTab: "tokens" | "activity" = "tokens";
+
+/** Home → Activity: all transactions on the shown network, grouped by date. */
+async function loadHomeActivity(btc: BtcNetworkConfig | null | undefined, btcAddress: string | null, network: NetworkConfig, address: string) {
+  const my = seq;
+  const box = () => document.querySelector<HTMLElement>("#home-activity");
+  const none = `<div class="empty"><div>No activity yet</div><div class="small muted">Transactions on this network will show here.</div></div>`;
+  try {
+    if (btc) {
+      const items = btcAddress ? await api.getBtcActivity(undefined, btc.id) : [];
+      if (my === seq && box()) box()!.innerHTML = items.length ? items.slice(0, 100).map((t) => btcActivityRow(t, btc)).join("") : none;
+      return;
+    }
+    const draw = (items: TxRecord[]) => {
+      if (my === seq && box()) box()!.innerHTML = items.length ? activityList(items.slice(0, 100), network) : none;
+    };
+    draw(await api.getActivity(address));
+    // Pick up confirmations of pending sends, then redraw if anything changed.
+    if ((await api.refreshPendingTransactions().catch(() => 0)) > 0) draw(await api.getActivity(address));
+  } catch (err) {
+    if (my === seq && box()) box()!.innerHTML = `<div class="empty error">${esc((err as Error).message)}</div>`;
+  }
 }
 
 /** Home token rows open the token detail screen. */
@@ -1344,7 +1423,7 @@ async function loadBtcHome(n: BtcNetworkConfig, address: string | null) {
     const pending = BigInt(b.unconfirmed);
     const pendingText = pending !== 0n ? `${pending > 0n ? "+" : ""}${formatAmount(formatUnits(pending, 8), 8)} pending` : "";
     $("#balances").innerHTML = `<div class="list-item clickable" data-token="" role="button" tabindex="0" title="${esc(b.symbol)} details">
-        ${btcIcon(n, 40)}
+        ${tokenIcon(b.symbol, n.name, BTC_LOGO, BTC_LOGO)}
         <span class="grow"><div class="primary">${esc(b.symbol)}</div><div class="secondary">${esc(pendingText || (price ? priceLabel(price) : n.name))}</div></span>
         <span class="end"><div class="primary">${esc(usd ?? formatAmount(b.formatted, 8))}</div><div class="secondary">${esc(usd ? amount : b.symbol)}</div></span>
       </div>`;
@@ -1603,11 +1682,19 @@ function addressPicker(ctx: Ctx, onPick: (address: string) => void) {
   sheet.querySelector(".sheet")!.classList.add("tall");
   const list = sheet.querySelector<HTMLElement>("#picker-list")!;
   const tile = (address: string) => (key.startsWith("eip155:") ? avatar(address, 36) : net.tile(36));
-  const row = (title: string, address: string, tags: string[]) => `<button class="list-item pick-row" data-pick="${esc(address)}">
+  const row = (title: string, address: string, tags: string[], contactId?: string) => `<div class="list-item pick-row" role="button" tabindex="0" data-pick="${esc(address)}">
       ${tile(address)}
       <span class="grow"><div class="primary ellipsis">${esc(title)}</div><div class="secondary pick-addr">${esc(address)}</div>
       <div class="row tag-row">${tags.map((t) => `<span class="badge">${esc(t)}</span>`).join("")}</div></span>
-    </button>`;
+      ${
+        contactId
+          ? `<span class="pick-actions">
+          <button class="icon-btn" data-edit="${esc(contactId)}" title="Edit contact" aria-label="Edit contact">${icon.pencil(18)}</button>
+          <button class="icon-btn danger-icon" data-del="${esc(contactId)}" data-del-address="${esc(address)}" title="Delete" aria-label="Delete">${icon.trash(18)}</button>
+        </span>`
+          : ""
+      }
+    </div>`;
   const empty = (text: string, action = "") => `<div class="empty">${icon.search(36)}<div>${esc(text)}</div>${action}</div>`;
   const addLink = `<button class="link-btn" id="pick-add" style="margin-top:12px">Add contact</button>`;
 
@@ -1641,7 +1728,7 @@ function addressPicker(ctx: Ctx, onPick: (address: string) => void) {
       const cs = await loadContacts();
       const entries = cs.flatMap((c) => c.addresses.filter((x) => x.network === key).map((x) => ({ c, x })));
       html = entries.length
-        ? entries.map(({ c, x }) => row(c.name, x.address, [...(x.label ? [x.label] : []), net.name])).join("") +
+        ? entries.map(({ c, x }) => row(c.name, x.address, [...(x.label ? [x.label] : []), net.name], c.id)).join("") +
           `<div class="center pad">${addLink}</div>`
         : empty(`You don't have any contacts on ${net.name} yet.`, addLink);
     }
@@ -1655,10 +1742,62 @@ function addressPicker(ctx: Ctx, onPick: (address: string) => void) {
     });
   };
   list.addEventListener("click", (e) => {
-    const pick = (e.target as Element).closest<HTMLElement>("[data-pick]");
+    const target = e.target as Element;
+    const edit = target.closest<HTMLElement>("[data-edit]");
+    if (edit) {
+      void loadContacts().then((cs) => {
+        const c = cs.find((x) => x.id === edit.dataset.edit);
+        if (!c) return;
+        contactDraft = { id: c.id, name: c.name, addresses: c.addresses.map((x) => ({ ...x })) };
+        contactReturn = "send";
+        closeSheet();
+        go("contact-edit");
+      });
+      return;
+    }
+    const del = target.closest<HTMLButtonElement>("[data-del]");
+    if (del) {
+      // First tap asks, second tap deletes (same as the contact editor).
+      if (!del.classList.contains("armed")) {
+        list.querySelectorAll(".armed").forEach((b) => {
+          b.classList.remove("armed");
+          b.innerHTML = icon.trash(18);
+        });
+        del.classList.add("armed");
+        del.textContent = "Delete?";
+        return;
+      }
+      del.disabled = true;
+      void (async () => {
+        try {
+          const c = (await loadContacts()).find((x) => x.id === del.dataset.del);
+          if (!c) return;
+          const gone = del.dataset.delAddress!.toLowerCase();
+          const rest = c.addresses.filter((x) => !(x.network === key && x.address.toLowerCase() === gone));
+          // Only this address: delete the contact. Otherwise keep the contact's other addresses.
+          if (rest.length) await api.saveContact({ id: c.id, name: c.name, addresses: rest });
+          else await api.deleteContact(c.id);
+          toast(rest.length ? "Address removed" : "Contact deleted");
+          contacts = null;
+          await show("book");
+        } catch (err) {
+          del.disabled = false;
+          toast(err instanceof Error ? err.message : String(err));
+        }
+      })();
+      return;
+    }
+    const pick = target.closest<HTMLElement>("[data-pick]");
     if (!pick) return;
     closeSheet();
     onPick(pick.dataset.pick!);
+  });
+  list.addEventListener("keydown", (e) => {
+    const pick = e.target as HTMLElement;
+    if ((e.key === "Enter" || e.key === " ") && pick.matches("[data-pick]")) {
+      e.preventDefault();
+      pick.click();
+    }
   });
   sheet.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => void show(b.dataset.tab as PickTab)));
   void show("recent");
@@ -2246,7 +2385,6 @@ interface ReceiveEntry {
   name: string;
   icon: (size: number) => string;
   address: string;
-  explorerAddressUrl: string | null;
   testnet: boolean;
 }
 
@@ -2256,7 +2394,6 @@ function receiveEntries(ctx: Ctx, account: Account): ReceiveEntry[] {
     name: n.name,
     icon: (size) => networkIcon(n, size),
     address: account.address,
-    explorerAddressUrl: n.explorerUrl ? `${n.explorerUrl.replace(/\/$/, "")}/address/${account.address}` : null,
     testnet: !!n.testnet,
   }));
   const btc = ctx.btcNetworks
@@ -2266,7 +2403,6 @@ function receiveEntries(ctx: Ctx, account: Account): ReceiveEntry[] {
       name: n.name,
       icon: (size) => btcIcon(n, size),
       address: account.btc![n.id]!,
-      explorerAddressUrl: `${n.explorerUrl}/address/${account.btc![n.id]}`,
       testnet: !!n.testnet,
     }));
   // The network being shown goes first.
@@ -2317,7 +2453,6 @@ function renderReceive(ctx: Ctx) {
 
 function qrDialog(accountName: string, n: ReceiveEntry) {
   closeSheet();
-  const explorer = n.explorerAddressUrl;
   const overlay = document.createElement("div");
   overlay.className = "overlay center";
   overlay.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(n.name)} address">
@@ -2328,14 +2463,12 @@ function qrDialog(accountName: string, n: ReceiveEntry) {
     <p class="desc">Use this address to receive tokens on ${esc(n.name)}${n.testnet ? " (test network)" : ""}</p>
     <div class="addr-full mono" id="qr-address">${highlightAddress(n.address)}</div>
     <button class="copy-link" id="qr-copy">Copy address ${icon.copy(18)}</button>
-    ${explorer ? `<button class="btn soft" id="qr-explorer">View on ${esc(explorerName(explorer.replace(/\/address\/.*$/, "")))}</button>` : ""}
   </div>`;
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay || (e.target as Element).closest("[data-close]")) overlay.remove();
   });
   document.body.appendChild(overlay);
   overlay.querySelector("#qr-copy")!.addEventListener("click", () => copy(n.address, "Address copied"));
-  overlay.querySelector("#qr-explorer")?.addEventListener("click", () => window.open(explorer!, "_blank"));
 }
 
 // ====================================================================== explore
@@ -2419,7 +2552,7 @@ async function auditSheet(ctx: Ctx, preset = "", lock = false) {
     </button>`;
   };
   const tokenField = lock
-    ? `<div class="origin-card">${tokenIcon(selected.symbol, chain.name, tokenLogo(ctx.network.chainId, selected.address))}<span class="grow"><div style="font-weight:600">${esc(selected.symbol)}</div><div class="muted small">${esc(selected.name)} · ${esc(shortAddress(selected.address))}</div></span>
+    ? `<div class="origin-card">${tokenIcon(selected.symbol, chain.name, tokenLogo(ctx.network.chainId, selected.address), nativeLogo(ctx.network.chainId))}<span class="grow"><div style="font-weight:600">${esc(selected.symbol)}</div><div class="muted small">${esc(selected.name)} · ${esc(shortAddress(selected.address))}</div></span>
          <input type="hidden" id="audit-token" value="${esc(selected.address)}" /></div>`
     : `<label class="field"><span>Token on ${esc(chain.name)}</span>
          <select class="input" id="audit-token">${tokens
@@ -2452,7 +2585,6 @@ let txFilter: "all" | "in" | "out" | "pending" = "all";
 async function renderTokenDetail(ctx: Ctx) {
   const { account, network, btc } = ctx;
   const my = seq;
-  const evmExplorer = network.explorerUrl?.replace(/\/$/, "") ?? null;
 
   let symbol: string;
   let subtitle: string;
@@ -2460,7 +2592,6 @@ async function renderTokenDetail(ctx: Ctx) {
   let amount: string;
   let usdLine = "";
   let ownAddress: string;
-  let addressExplorer: string | null;
   let contract: string | null = null;
 
   if (btc) {
@@ -2473,11 +2604,10 @@ async function renderTokenDetail(ctx: Ctx) {
     if (my !== seq) return;
     symbol = btc.symbol;
     subtitle = btc.name;
-    bigIcon = btcIcon(btc, 56);
+    bigIcon = `<span class="td-token-icon">${tokenIcon(btc.symbol, btc.name, BTC_LOGO, BTC_LOGO)}</span>`;
     amount = b ? formatAmount(b.formatted, 8) : "—";
     if (b && price) usdLine = `${formatUsd(usdValue(b.total, btc.decimals, price))} | ${priceLabel(price)}`;
     ownAddress = address;
-    addressExplorer = `${btc.explorerUrl}/address/${address}`;
   } else {
     const [balances, prices] = await Promise.all([
       api.getBalances(account.address).catch(() => [] as TokenBalance[]),
@@ -2489,12 +2619,11 @@ async function renderTokenDetail(ctx: Ctx) {
     const price = b.address ? prices[b.address.toLowerCase()] : prices.native;
     symbol = b.symbol;
     subtitle = b.address ? `${b.name} · ${network.name}` : network.name;
-    bigIcon = b.address ? `<span class="td-token-icon">${tokenIcon(b.symbol, network.name, tokenLogo(network.chainId, b.address))}</span>` : networkIcon(network, 56);
+    bigIcon = `<span class="td-token-icon">${tokenIcon(b.symbol, network.name, tokenLogo(network.chainId, b.address, b.logo), nativeLogo(network.chainId))}</span>`;
     amount = formatAmount(b.formatted, 6);
     if (price) usdLine = `${formatUsd(usdValue(b.raw, b.decimals, price))} | ${priceLabel(price)}`;
     ownAddress = account.address;
     contract = b.address;
-    addressExplorer = evmExplorer ? `${evmExplorer}/address/${account.address}` : null;
   }
 
   const filters: [typeof txFilter, string][] = [
@@ -2543,7 +2672,7 @@ async function renderTokenDetail(ctx: Ctx) {
   });
   $("#td-receive").addEventListener("click", () => go("receive"));
   $("#td-swap").addEventListener("click", () => toast("Swap is coming soon"));
-  $("#td-more").addEventListener("click", () => tokenMoreSheet(ctx, { symbol, contract, addressExplorer }));
+  $("#td-more").addEventListener("click", () => tokenMoreSheet(ctx, { symbol, contract }));
   document.querySelectorAll<HTMLElement>("[data-filter]").forEach((b) =>
     b.addEventListener("click", () => {
       txFilter = b.dataset.filter as typeof txFilter;
@@ -2554,13 +2683,12 @@ async function renderTokenDetail(ctx: Ctx) {
 
   const empty = () =>
     `<div class="empty">${icon.search(36)}<div>No transactions</div>${
-      addressExplorer ? `<button class="link-btn" id="td-explorer" style="margin-top:12px">View my address on block explorer</button>` : ""
+""
     }</div>`;
   const show = (html: string) => {
     const box = document.querySelector<HTMLElement>("#td-txs");
     if (!box || my !== seq) return;
     box.innerHTML = html;
-    box.querySelector("#td-explorer")?.addEventListener("click", () => addressExplorer && window.open(addressExplorer, "_blank"));
   };
 
   let evmItems: TxRecord[] | null = null;
@@ -2574,13 +2702,19 @@ async function renderTokenDetail(ctx: Ctx) {
         );
         show(items.length ? items.slice(0, 50).map((t) => btcActivityRow(t, btc)).join("") : empty());
       } else {
-        evmItems ??= (await api.getActivity(account.address)).filter((r) => (r.token ?? "").toLowerCase() === (contract ?? "").toLowerCase());
+        // An approval is listed on the token it approved (it costs the network coin, but is about the token).
+        evmItems ??= (await api.getActivity(account.address)).filter(
+          (r) => (r.token ?? r.approvedToken?.address ?? "").toLowerCase() === (contract ?? "").toLowerCase(),
+        );
         const items = evmItems.filter((r) =>
           txFilter === "all" ? true : txFilter === "pending" ? r.status === "pending" : txFilter === "in" ? r.direction === "in" : r.direction !== "in",
         );
         show(
-          (items.length ? items.slice(0, 50).map((r) => activityRow(r, network)).join("") : empty()) +
-            `<p class="muted small center pad" style="padding-top:4px;padding-bottom:16px">Incoming transfers will be listed once a history provider is connected.</p>`,
+          (items.length ? activityList(items.slice(0, 50), network) : empty()) +
+            // With the PIKS API, history includes incoming transfers; without it only this wallet's sends show.
+            (import.meta.env.VITE_PIKS_API_URL
+              ? ""
+              : `<p class="muted small center pad" style="padding-top:4px;padding-bottom:16px">Incoming transfers will be listed once a history provider is connected.</p>`),
         );
       }
     } catch (err) {
@@ -2595,8 +2729,8 @@ async function renderTokenDetail(ctx: Ctx) {
   }
 }
 
-/** Token screen → More: Audit this token (GoPlus / CertiK) and view the address on the blockchain explorer. */
-function tokenMoreSheet(ctx: Ctx, t: { symbol: string; contract: string | null; addressExplorer: string | null }) {
+/** Token screen → More: Audit this token (GoPlus / CertiK). */
+function tokenMoreSheet(ctx: Ctx, t: { symbol: string; contract: string | null }) {
   const row = (id: string, svg: string, title: string, sub: string) =>
     `<button class="list-item" id="${id}"><span class="tx-icon">${svg}</span><span class="grow"><div class="primary">${title}</div><div class="secondary">${sub}</div></span>${icon.chevronRight()}</button>`;
   // Why this token can't be audited, if it can't (shown instead of opening the sheet).
@@ -2608,15 +2742,13 @@ function tokenMoreSheet(ctx: Ctx, t: { symbol: string; contract: string | null; 
         : "";
   const sheet = openSheet(
     t.symbol,
-    `${row("more-audit", icon.shield(22), "Audit", noAudit ? esc(noAudit) : `Check ${esc(t.symbol)} with GoPlus or CertiK`)}
-     ${t.addressExplorer ? row("more-explorer", icon.explorer(20), "View on blockchain explorer", "Your address and its transactions") : ""}`,
+    row("more-audit", icon.shield(22), "Audit", noAudit ? esc(noAudit) : `Check ${esc(t.symbol)} with GoPlus or CertiK`),
   );
   if (noAudit) sheet.querySelector("#more-audit")!.classList.add("muted-row");
   sheet.querySelector("#more-audit")!.addEventListener("click", () => {
     if (noAudit) return toast(noAudit);
     void auditSheet(ctx, t.contract!, true); // replaces this sheet
   });
-  sheet.querySelector("#more-explorer")?.addEventListener("click", () => window.open(t.addressExplorer!, "_blank"));
 }
 
 function btcActivityRow(t: BtcTx, n: BtcNetworkConfig): string {
@@ -2627,43 +2759,239 @@ function btcActivityRow(t: BtcTx, n: BtcNetworkConfig): string {
   const status = t.status === "confirmed" ? "Confirmed" : "Pending";
   const who =
     t.direction === "self" ? " · fee only" : t.counterparty ? ` · ${t.direction === "in" ? "from" : "to"} ${shortAddress(t.counterparty)}` : "";
-  return `<a class="list-item" href="${esc(`${n.explorerUrl}/tx/${t.txid}`)}" target="_blank" rel="noopener" title="${esc(t.txid)}">
+  const key = `btc:${n.id}:${t.txid}`;
+  txRows.set(key, () => btcTxDetail(t, n, `${label} ${n.symbol}`, `${sign}${amount} ${n.symbol}`));
+  return `<div class="list-item activity-row" role="button" tabindex="0" data-tx="${esc(key)}">
     <span class="tx-icon">${t.direction === "in" ? icon.receive(20) : icon.send(20)}</span>
     <span class="grow">
       <div class="primary">${label} ${esc(n.symbol)}</div>
       <div class="secondary ellipsis"><span class="status ${t.status}">${status}</span> · ${timeAgo(t.timestamp)}${esc(who)}</div>
     </span>
     <span class="end"><div class="primary">${sign}${esc(amount)}</div><div class="secondary">${esc(n.symbol)}</div></span>
-  </a>`;
+  </div>`;
 }
 
+/**
+ * One activity row, like MetaMask: what happened ("Sent POL", "Received mUSDT", "Approved spending
+ * cap", "Contract interaction"), with whom ("To 0x…", "From 0x…", "With 0x…"), and the amount.
+ */
 function activityRow(r: TxRecord, network: NetworkConfig): string {
-  const label = r.direction === "in" ? "Received" : r.direction === "self" ? "Sent to self" : "Sent";
-  const sign = r.direction === "in" ? "+" : r.direction === "out" ? "-" : "";
-  let amount = "0";
+  const kind = r.kind ?? (r.direction === "in" ? "receive" : "send");
+  let amount = "";
   try {
-    amount = formatAmount(formatUnits(BigInt(r.value), r.decimals), 6);
+    if (BigInt(r.value) > 0n) amount = `${formatAmount(formatUnits(BigInt(r.value), r.decimals), 6)} ${r.symbol}`;
   } catch {
-    /* keep 0 */
+    /* no amount */
   }
+  const party = (label: string, addr: string) => (addr ? `${label} ${shortAddress(addr)}` : "");
+  const coin = tokenIcon(r.symbol, network.name, tokenLogo(network.chainId, r.token), nativeLogo(network.chainId));
+  let face = coin;
+  let title: string;
+  let who: string;
+  let value = "";
+  switch (kind) {
+    case "receive":
+      title = `Received ${esc(r.symbol)}`;
+      who = party("From", r.from);
+      value = amount ? `+${amount}` : "";
+      break;
+    case "approve":
+      face = `<span class="tx-icon">${icon.check(20)}</span>`;
+      title = "Approved spending cap";
+      who = esc(r.approvedToken?.symbol ?? "");
+      break;
+    case "contract":
+      face = `<span class="tx-icon">${icon.file(20)}</span>`;
+      title = "Contract interaction";
+      who = party("With", r.to);
+      value = amount ? `-${amount}` : "";
+      break;
+    default:
+      title = r.direction === "self" ? `Sent ${esc(r.symbol)} to yourself` : `Sent ${esc(r.symbol)}`;
+      who = party("To", r.to);
+      value = amount ? `${r.direction === "self" ? "" : "-"}${amount}` : "";
+  }
+  // Like MetaMask: only an unfinished or unsuccessful status is spelled out.
+  const status = r.status === "confirmed" ? "" : `<span class="status ${esc(r.status)}">${esc(r.status[0]!.toUpperCase() + r.status.slice(1))}</span>${who ? " · " : ""}`;
   let site = "";
-  if (r.origin) {
-    try {
-      site = ` · ${new URL(r.origin).host}`;
-    } catch {
-      /* ignore */
-    }
+  try {
+    if (r.origin) site = ` · via ${new URL(r.origin).host}`;
+  } catch {
+    /* ignore */
   }
-  const url = explorerTx(network, r.hash);
-  const tag = url ? "a" : "div";
-  return `<${tag} class="list-item" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} title="${esc(r.hash)}">
-    <span class="tx-icon">${r.direction === "in" ? icon.receive(20) : icon.send(20)}</span>
-    <span class="grow">
-      <div class="primary">${label} ${esc(r.symbol)}</div>
-      <div class="secondary ellipsis"><span class="status ${esc(r.status)}">${esc(r.status[0]!.toUpperCase() + r.status.slice(1))}</span> · ${timeAgo(r.timestamp)}${esc(site)}</div>
-    </span>
-    <span class="end"><div class="primary">${sign}${esc(amount)}</div><div class="secondary">${esc(r.symbol)}</div></span>
-  </${tag}>`;
+  const key = `evm:${r.chainId}:${r.hash}:${r.token ?? ""}:${kind}`;
+  txRows.set(key, () => evmTxDetail(r, network, { kind, title, face, value }));
+  return `<div class="list-item activity-row" role="button" tabindex="0" data-tx="${esc(key)}" title="${esc(`${r.timestamp ? new Date(r.timestamp).toLocaleString() : ""}${site}`)}">
+    ${face}
+    <span class="grow"><div class="primary ellipsis">${title}</div><div class="secondary ellipsis">${status}${who}</div></span>
+    ${value ? `<span class="end"><div class="primary">${esc(value)}</div></span>` : ""}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- transaction details
+
+/** Activity rows on screen: key -> builds that transaction's detail page. */
+const txRows = new Map<string, () => TxDetail>();
+
+interface TxDetail {
+  title: string;
+  face: string;
+  /** Signed amount ("-0.1 POL"), or "" */
+  value: string;
+  rows: [label: string, html: string][];
+  /** Shown under a line, like MetaMask's "Total amount". */
+  total?: [label: string, html: string];
+  explorer: string | null;
+}
+
+/** "Koundinyasa (0x9a50…1fb17)" for our accounts and contacts, else the short address. */
+function partyLabel(address: string, network: string): string {
+  if (!address) return "—";
+  const lower = address.toLowerCase();
+  const mine = lastCtx?.accounts.find((a) => a.address.toLowerCase() === lower || Object.values(a.btc ?? {}).some((b) => b?.toLowerCase() === lower));
+  const known = mine?.name ?? contactNames.get(`${network}|${lower}`);
+  const copyBtn = `<button class="tx-copy" data-copy="${esc(address)}" title="Copy address">${icon.copy(14)}</button>`;
+  return `<span class="tx-party">${avatar(address, 18)}<span>${known ? `${esc(known)} <span class="muted">(${esc(shortAddress(address))})</span>` : esc(shortAddress(address))}</span>${copyBtn}</span>`;
+}
+
+/** Contact names by "network|address", loaded when a detail page opens. */
+const contactNames = new Map<string, string>();
+async function loadContactNames() {
+  try {
+    contactNames.clear();
+    for (const c of await api.getContacts()) for (const a of c.addresses) contactNames.set(`${a.network}|${a.address.toLowerCase()}`, c.name);
+  } catch {
+    /* names are optional */
+  }
+}
+
+function statusLabel(status: string): string {
+  return `<span class="status ${esc(status)}">${esc(status[0]!.toUpperCase() + status.slice(1))}</span>`;
+}
+
+function dateLabel(ms: number): string {
+  return ms ? esc(new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })) : "—";
+}
+
+function evmTxDetail(r: TxRecord, network: NetworkConfig, row: { kind: string; title: string; face: string; value: string }): TxDetail {
+  const netKey = `eip155:${network.chainId}`;
+  const rows: TxDetail["rows"] = [
+    ["Status", statusLabel(r.status)],
+    ["Date", dateLabel(r.timestamp)],
+    ["From", partyLabel(r.from, netKey)],
+    [row.kind === "contract" || row.kind === "approve" ? "Contract" : "To", partyLabel(r.to, netKey)],
+  ];
+  if (row.kind === "approve" && r.approvedToken) rows.push(["Token", esc(r.approvedToken.symbol)]);
+  rows.push(["Network", `<span class="tx-party">${networkIcon(network, 18)}<span>${esc(network.name)}</span></span>`]);
+  if (r.nonce !== undefined) rows.push(["Nonce", String(r.nonce)]);
+  try {
+    if (r.origin) rows.push(["Requested by", esc(new URL(r.origin).host)]);
+  } catch {
+    /* ignore */
+  }
+  rows.push(["Transaction ID", `<button class="tx-hash" data-copy="${esc(r.hash)}" title="Copy transaction ID">${esc(shortAddress(r.hash))}${icon.copy(14)}</button>`]);
+  return {
+    title: row.title,
+    face: row.face,
+    value: row.value,
+    rows,
+    total: row.value ? ["Total amount", esc(row.value.replace(/^[+-]/, ""))] : undefined,
+    explorer: explorerTx(network, r.hash),
+  };
+}
+
+function btcTxDetail(t: BtcTx, n: BtcNetworkConfig, title: string, value: string): TxDetail {
+  const netKey = `bip122:${n.id}`;
+  const me = lastCtx?.account.btc?.[n.id] ?? "";
+  const other = t.counterparty;
+  const [from, to] = t.direction === "in" ? [other, me] : [me, t.direction === "self" ? me : other];
+  const fee = (() => {
+    try {
+      return BigInt(t.fee) > 0n ? `${formatAmount(formatUnits(BigInt(t.fee), 8), 8)} ${n.symbol}` : "";
+    } catch {
+      return "";
+    }
+  })();
+  const rows: TxDetail["rows"] = [
+    ["Status", statusLabel(t.status)],
+    ["Date", dateLabel(t.timestamp)],
+    ["From", partyLabel(from ?? "", netKey)],
+    ["To", partyLabel(to ?? "", netKey)],
+    ["Network", `<span class="tx-party">${btcIcon(n, 18)}<span>${esc(n.name)}</span></span>`],
+    ...(fee && t.direction !== "in" ? ([["Network fee", esc(fee)]] as TxDetail["rows"]) : []),
+    ["Transaction ID", `<button class="tx-hash" data-copy="${esc(t.txid)}" title="Copy transaction ID">${esc(shortAddress(t.txid))}${icon.copy(14)}</button>`],
+  ];
+  return {
+    title,
+    face: `<span class="tx-icon">${t.direction === "in" ? icon.receive(20) : icon.send(20)}</span>`,
+    value,
+    rows,
+    total: value ? ["Total amount", esc(value.replace(/^[+-]/, ""))] : undefined,
+    explorer: `${n.explorerUrl}/tx/${t.txid}`,
+  };
+}
+
+function closeTxDetail() {
+  document.querySelector(".tx-page")?.remove();
+}
+
+/** Full-screen page on top of the list (so going back keeps the list and its scroll). */
+async function openTxDetail(build: () => TxDetail) {
+  await loadContactNames();
+  const d = build();
+  closeTxDetail();
+  const page = document.createElement("div");
+  page.className = "tx-page";
+  page.innerHTML = `<div class="screen">
+    <div class="titlebar">
+      <button class="icon-btn" data-tx-back title="Back">${icon.back()}</button>
+      <h1>${d.title}</h1>
+      <span class="icon-btn placeholder" aria-hidden="true"></span>
+    </div>
+    <div class="scroll pad">
+      <div class="tx-head">${d.face}${d.value ? `<span class="tx-amount">${esc(d.value)}</span>` : ""}</div>
+      <div class="tx-rows">${d.rows.map(([k, v]) => `<div><span>${esc(k)}</span><span>${v}</span></div>`).join("")}</div>
+      ${d.total ? `<div class="tx-rows tx-total"><div><span>${esc(d.total[0])}</span><span>${d.total[1]}</span></div></div>` : ""}
+    </div>
+    ${d.explorer ? `<div class="footer"><a class="btn secondary" href="${esc(d.explorer)}" target="_blank" rel="noopener">${icon.explorer(18)} View on block explorer</a></div>` : ""}
+  </div>`;
+  page.addEventListener("click", (e) => {
+    const t = e.target as Element;
+    if (t.closest("[data-tx-back]")) return closeTxDetail();
+    const c = t.closest<HTMLElement>("[data-copy]");
+    if (c) void copy(c.dataset.copy!, "Copied");
+  });
+  document.body.appendChild(page);
+  page.querySelector<HTMLElement>("[data-tx-back]")?.focus();
+}
+
+document.addEventListener("click", (e) => {
+  const row = (e.target as Element).closest<HTMLElement>("[data-tx]");
+  const build = row && txRows.get(row.dataset.tx!);
+  if (build) void openTxDetail(build);
+});
+document.addEventListener("keydown", (e) => {
+  const el = e.target as HTMLElement;
+  if (e.key === "Escape" && document.querySelector(".tx-page")) return closeTxDetail();
+  if ((e.key === "Enter" || e.key === " ") && el.matches?.("[data-tx]")) {
+    e.preventDefault();
+    el.click();
+  }
+});
+
+/** Activity rows under date headings ("Dec 2, 2026"), newest first. */
+function activityList(items: TxRecord[], network: NetworkConfig): string {
+  let html = "";
+  let day = "";
+  for (const r of items) {
+    const d = r.timestamp ? new Date(r.timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "Earlier";
+    if (d !== day) {
+      day = d;
+      html += `<div class="list-label activity-date">${esc(d)}</div>`;
+    }
+    html += activityRow(r, network);
+  }
+  return html;
 }
 
 // ====================================================================== sites
@@ -2764,9 +3092,13 @@ function renderSettings(ctx: Ctx) {
          <button class="btn" id="change-pw">Change password</button>`,
       )}
       ${item("set-lock", icon.lock(), "Lock wallet", "Auto-locks after 15 minutes idle")}
+      <div class="list-label">Privacy</div>
+      <label class="list-item toggle-row"><span class="tx-icon">${icon.search()}</span>
+        <span class="grow"><div class="primary">Decode contract calls</div><div class="secondary">Show the function name and inputs when a dApp asks you to confirm a transaction. Sends the contract address to Sourcify and 4byte.directory</div></span>
+        <input type="checkbox" class="switch" id="decode-calls" ${ctx.state.decodeContractCalls ? "checked" : ""} /></label>
       <div class="list-label">Danger zone</div>
       ${item("set-reset", icon.trash(), "Reset wallet", "Delete this wallet from the browser", true)}
-      <p class="muted small center" style="padding:16px">PIKS 0.1.0</p>
+      <p class="muted small center" style="padding:16px">PIKS ${esc(browser.runtime.getManifest().version)}</p>
     </div>
     ${bottomNav("settings")}
   </div>`;
@@ -2783,6 +3115,13 @@ function renderSettings(ctx: Ctx) {
     await api.selectAccount(a.address);
     toast(`${a.name} added`);
     go("home");
+  });
+  $<HTMLInputElement>("#decode-calls").addEventListener("change", (e) => {
+    const box = e.currentTarget as HTMLInputElement;
+    api.setDecodeContractCalls(box.checked).catch((err) => {
+      box.checked = !box.checked;
+      toast((err as Error).message);
+    });
   });
   $("#set-pk").addEventListener("click", () => go("import-key"));
   $("#set-book").addEventListener("click", () => {
@@ -2972,3 +3311,9 @@ onWalletEvent((e) => {
   if (!e.state.unlocked || !(view === "send" && sendStep !== "form")) void render();
 });
 void restoreDraft().finally(() => void render());
+
+// Side panel: dApp requests from this window are shown here (see linkPanel), not in a second window.
+if (viewMode === "panel") {
+  // The background also sends this right away if a request is waiting and no other screen shows it.
+  linkPanel("wallet", { onShowApprovals: () => location.assign(PANEL_APPROVAL_URL) });
+}
