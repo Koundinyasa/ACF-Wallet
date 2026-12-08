@@ -436,7 +436,9 @@ pre.data {
 
 /* ---------- send review (MetaMask-style) ---------- */
 .send-head { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
-.send-amount { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; word-break: break-all; }
+.send-amount { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; overflow-wrap: anywhere; }
+.send-amount #send-amount { white-space: nowrap; }
+.send-token-icon .token-icon { width: 52px; height: 52px; font-size: 20px; }
 .send-token { width: 52px; height: 52px; border-radius: 999px; background: var(--surface-2); display: grid; place-items: center; color: var(--muted); font-weight: 600; flex: none; }
 .review-card { padding: 14px 16px; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -662,3 +664,38 @@ img.logo { object-fit: cover; background: #000; }
 .tx-copy:hover { color: var(--text); }
 .tx-hash { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 6px 10px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .tx-page .footer a.btn { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+
+/* Option cards inside a bottom sheet (token → More) */
+.sheet-options { display: grid; gap: 8px; padding: 4px 16px 20px; }
+.sheet-option {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; border: 1px solid transparent;
+  border-radius: 14px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer;
+}
+.sheet-option:hover { background: var(--surface-2); }
+.sheet-option:focus { outline: none; }
+.sheet-option:focus-visible { border-color: var(--accent); }
+.sheet-option .primary { font-weight: 600; font-size: 15px; }
+.sheet-option .secondary { color: var(--muted); font-size: 13px; line-height: 1.35; margin-top: 2px; }
+.sheet-option-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--surface-3); color: var(--text); }
+.sheet-option > svg { color: var(--muted); }
+.sheet-option.off { cursor: default; }
+.sheet-option.off:hover { background: var(--surface); }
+.sheet-option.off .primary, .sheet-option.off .sheet-option-icon { color: var(--faint); }
+
+/* Network picker (MetaMask style) */
+.net-sheet .sheet-head { padding: 16px 12px 10px 16px; }
+.net-list { padding: 4px 0 16px; }
+.net-row {
+  position: relative; display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 20px;
+  border: 0; background: none; color: var(--text); text-align: left; font-size: 16px; font-weight: 500; cursor: pointer;
+}
+.net-row:hover { background: var(--surface); }
+.net-row.selected { background: var(--surface-2); }
+.net-row.selected::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.net-row:focus { outline: none; }
+.net-row:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.net-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 14px 20px 8px;
+  border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font-size: 13px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.net-toggle:hover { color: var(--text); }

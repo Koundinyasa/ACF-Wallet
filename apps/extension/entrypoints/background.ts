@@ -115,6 +115,12 @@ export default defineBackground({
     });
     const ports = new Map<Browser.runtime.Port, string>();
     let approvalWindowId: number | null = null;
+    /**
+     * Full-screen browser on macOS: a popup window can't join the full-screen Space and would open on
+     * the desktop behind it, so the request is shown as a tab in that window instead.
+     */
+    let approvalTab: { id: number; windowId: number; returnTo?: number } | null = null;
+    const approvalOpen = () => approvalWindowId !== null || approvalTab !== null;
 
     // ----------------------------------------------------------- toolbar badge
     // Like MetaMask: a number on the icon while something waits for the user's confirmation:
@@ -164,7 +170,7 @@ export default defineBackground({
           // A request is waiting with no screen showing it (it arrived just before the panel opened).
           if (msg.showing === "wallet") {
             void walletReady.then((w) => {
-              const shown = approvalWindowId !== null || [...panels.values()].some((p) => p.showing === "approvals");
+              const shown = approvalOpen() || [...panels.values()].some((p) => p.showing === "approvals");
               if (w.approvals.list().length && !shown) safePostPanel(port, { type: "show-approvals" });
             });
           }
@@ -267,7 +273,7 @@ export default defineBackground({
      * in (like MetaMask, so there are never two PIKS screens), else in the approval window.
      */
     async function showApprovals(): Promise<void> {
-      if (approvalWindowId !== null) return openApprovalWindow(); // already open: bring it forward
+      if (approvalOpen()) return openApprovalWindow(); // already open: bring it forward
       if ([...panels.values()].some((p) => p.showing === "approvals")) return; // a panel shows the queue
       const win = await browser.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => undefined);
       const panel = [...panels].find(([, p]) => p.windowId === win?.id)?.[0];
@@ -288,7 +294,7 @@ export default defineBackground({
      */
     async function rejectIfNoLongerShown(): Promise<void> {
       await new Promise((r) => setTimeout(r, 1500)); // a panel reloading reconnects within this time
-      if (approvalWindowId !== null || [...panels.values()].some((p) => p.showing === "approvals")) return;
+      if (approvalOpen() || [...panels.values()].some((p) => p.showing === "approvals")) return;
       (await walletReady).approvals.rejectAll();
     }
 
@@ -300,6 +306,15 @@ export default defineBackground({
     }
 
     async function openApprovalWindowOnce() {
+      if (approvalTab) {
+        try {
+          await browser.tabs.update(approvalTab.id, { active: true });
+          await browser.windows.update(approvalTab.windowId, { focused: true });
+          return;
+        } catch {
+          approvalTab = null;
+        }
+      }
       if (approvalWindowId !== null) {
         try {
           await browser.windows.update(approvalWindowId, { focused: true });
@@ -312,6 +327,16 @@ export default defineBackground({
       // OS. Without a position each OS picks its own spot, and a full-screen browser or a window manager
       // (macOS tiling, Stage Manager, Windows Snap, Rectangle) can open it full screen.
       const anchor = await browser.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => undefined);
+      if (anchor?.id !== undefined && anchor.state === "fullscreen") {
+        const [active] = await browser.tabs.query({ windowId: anchor.id, active: true }).catch(() => []);
+        const tab = await browser.tabs
+          .create({ windowId: anchor.id, url: browser.runtime.getURL("/approval.html?tab=1"), active: true, index: active ? active.index + 1 : undefined })
+          .catch(() => undefined);
+        if (tab?.id !== undefined) {
+          approvalTab = { id: tab.id, windowId: anchor.id, returnTo: active?.id };
+          return;
+        }
+      }
       const pos =
         anchor && anchor.state !== "minimized" && anchor.left !== undefined && anchor.top !== undefined && anchor.width !== undefined
           ? { left: Math.max(anchor.left, anchor.left + anchor.width - APPROVAL_WIDTH - 16), top: anchor.top + 72 }
@@ -334,6 +359,16 @@ export default defineBackground({
           .catch(() => {});
       }
     }
+
+    browser.tabs.onRemoved.addListener(async (id) => {
+      if (id !== approvalTab?.id) return;
+      const back = approvalTab.returnTo;
+      approvalTab = null;
+      // Back to the dApp the request came from (Chrome would otherwise pick a neighbouring tab).
+      if (back !== undefined) void browser.tabs.update(back, { active: true }).catch(() => {});
+      // Closing the tab = rejecting what is still pending, like closing the window.
+      (await walletReady).approvals.rejectAll();
+    });
 
     browser.windows.onRemoved.addListener(async (id) => {
       if (id !== approvalWindowId) return;
@@ -371,7 +406,7 @@ export default defineBackground({
     async function applyUpdateWhenIdle() {
       if (!updateReady || busy > 0 || Date.now() - lastDappActivity < DAPP_QUIET_MS) return;
       const wallet = await walletReady;
-      if (wallet.approvals.list().length > 0 || approvalWindowId !== null) return;
+      if (wallet.approvals.list().length > 0 || approvalOpen()) return;
       const open = await browser.runtime
         .getContexts({ contextTypes: ["POPUP", "SIDE_PANEL", "TAB"] as Browser.runtime.ContextType[] })
         .catch(() => [{}]);

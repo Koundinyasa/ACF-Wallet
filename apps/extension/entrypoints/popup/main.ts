@@ -666,26 +666,41 @@ function renderImportKey() {
   enterTo(document.querySelector("#pk"), document.querySelector("#import-pk"));
 }
 
+/** Test networks shown in the network picker (kept while the popup is open). */
+let showTestNetworks: boolean | null = null;
+
+/** Network picker, like MetaMask: logo and name only, the current one highlighted, test networks folded away. */
 function networkSheet(ctx: Ctx) {
-  const row = (n: NetworkConfig) => `<button class="list-item ${n.chainId === ctx.network.chainId ? "selected" : ""}" data-chain="${n.chainId}">
-      ${networkIcon(n, 32)}
-      <span class="grow"><div class="primary ellipsis">${esc(n.name)}</div><div class="secondary">${esc(n.nativeSymbol)} · Chain ${n.chainId}</div></span>
-      ${n.chainId === ctx.network.chainId ? `<span class="ok">${icon.check()}</span>` : ""}
+  const current = (key: string) => (ctx.btc ? key === `btc:${ctx.btc.id}` : key === `evm:${ctx.network.chainId}`);
+  const row = (key: string, tile: string, name: string, attr: string) => `<button class="net-row${current(key) ? " selected" : ""}" ${attr}>
+      ${tile}<span class="grow ellipsis">${esc(name)}</span>
     </button>`;
-  const btcRow = (n: BtcNetworkConfig) => `<button class="list-item ${ctx.btc?.id === n.id ? "selected" : ""}" data-btc="${n.id}">
-      ${btcIcon(n, 32)}
-      <span class="grow"><div class="primary ellipsis">${esc(n.name)}</div><div class="secondary">${esc(n.symbol)} · Native SegWit</div></span>
-      ${ctx.btc?.id === n.id ? `<span class="ok">${icon.check()}</span>` : ""}
-    </button>`;
-  const evmRow = (n: NetworkConfig) => (ctx.btc ? row(n).replace(/ selected"/, '"').replace(/<span class="ok">[\s\S]*?<\/span>/, "") : row(n));
-  const main = ctx.networks.filter((n) => !n.testnet);
-  const test = ctx.networks.filter((n) => n.testnet);
+  const evm = (n: NetworkConfig) => row(`evm:${n.chainId}`, networkIcon(n, 34), n.name, `data-chain="${n.chainId}"`);
+  const btc = (n: BtcNetworkConfig) => row(`btc:${n.id}`, btcIcon(n, 34), n.name, `data-btc="${n.id}"`);
+  const onTestnet = ctx.btc ? !!ctx.btc.testnet : !!ctx.network.testnet;
+  showTestNetworks ??= onTestnet;
+  const main = ctx.networks.filter((n) => !n.testnet).map(evm).join("") + ctx.btcNetworks.filter((n) => !n.testnet).map(btc).join("");
+  const test = ctx.networks.filter((n) => n.testnet).map(evm).join("") + ctx.btcNetworks.filter((n) => n.testnet).map(btc).join("");
   const sheet = openSheet(
-    "Select a network",
-    `<div class="list-label">Networks</div>${main.map(evmRow).join("")}${ctx.btcNetworks.filter((n) => !n.testnet).map(btcRow).join("")}
-     <div class="list-label">Test networks</div>${test.map(evmRow).join("")}${ctx.btcNetworks.filter((n) => n.testnet).map(btcRow).join("")}
+    "Select network",
+    `<div class="net-list">${main}
+       <button class="net-toggle" id="net-test-toggle" aria-expanded="${showTestNetworks}">
+         <span class="grow">Test networks</span>${showTestNetworks ? icon.chevronUp(18) : icon.chevronDown(18)}
+       </button>
+       <div id="net-test" ${showTestNetworks ? "" : "hidden"}>${test}</div>
+     </div>
      <div class="pad" data-scope><div class="error" data-error></div></div>`,
   );
+  sheet.querySelector(".sheet")!.classList.add("net-sheet");
+  sheet.querySelector(".net-row.selected")?.scrollIntoView({ block: "nearest" });
+  sheet.querySelector("#net-test-toggle")!.addEventListener("click", (e) => {
+    showTestNetworks = !showTestNetworks;
+    const b = e.currentTarget as HTMLElement;
+    b.setAttribute("aria-expanded", String(showTestNetworks));
+    b.querySelector("svg")!.outerHTML = showTestNetworks ? icon.chevronUp(18) : icon.chevronDown(18);
+    sheet.querySelector<HTMLElement>("#net-test")!.hidden = !showTestNetworks;
+    if (showTestNetworks) sheet.querySelector("#net-test")!.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
   sheet.querySelectorAll<HTMLElement>("[data-chain]").forEach((el) =>
     onClick(el, async () => {
       await api.switchNetwork(Number(el.dataset.chain));
@@ -2146,7 +2161,7 @@ async function renderSendReview(ctx: Ctx) {
           <div class="send-amount"><span id="send-amount">${esc(formatAmount(sendForm.amount, 8))}</span> ${esc(symbol)}</div>
           ${sendForm.max ? `<div class="muted small">Max${sendForm.token ? "" : " · network fee reserved from your balance"}</div>` : ""}
         </span>
-        <span class="send-token">${esc(symbol.slice(0, 1))}</span>
+        <span class="send-token-icon">${tokenIcon(symbol, network.name, tokenLogo(network.chainId, asset?.address ?? null, asset?.logo), nativeLogo(network.chainId))}</span>
       </div>
       <div class="card review-card">
         ${party("From", groupOf(account), account.name, account.address)}
@@ -2731,8 +2746,12 @@ async function renderTokenDetail(ctx: Ctx) {
 
 /** Token screen → More: Audit this token (GoPlus / CertiK). */
 function tokenMoreSheet(ctx: Ctx, t: { symbol: string; contract: string | null }) {
-  const row = (id: string, svg: string, title: string, sub: string) =>
-    `<button class="list-item" id="${id}"><span class="tx-icon">${svg}</span><span class="grow"><div class="primary">${title}</div><div class="secondary">${sub}</div></span>${icon.chevronRight()}</button>`;
+  const row = (id: string, svg: string, title: string, sub: string, off: boolean) =>
+    `<button class="sheet-option${off ? " off" : ""}" id="${id}" ${off ? 'aria-disabled="true"' : ""}>
+      <span class="sheet-option-icon">${svg}</span>
+      <span class="grow"><div class="primary">${title}</div><div class="secondary">${sub}</div></span>
+      ${off ? "" : icon.chevronRight()}
+    </button>`;
   // Why this token can't be audited, if it can't (shown instead of opening the sheet).
   const noAudit =
     ctx.btc || !t.contract
@@ -2742,11 +2761,10 @@ function tokenMoreSheet(ctx: Ctx, t: { symbol: string; contract: string | null }
         : "";
   const sheet = openSheet(
     t.symbol,
-    row("more-audit", icon.shield(22), "Audit", noAudit ? esc(noAudit) : `Check ${esc(t.symbol)} with GoPlus or CertiK`),
+    `<div class="sheet-options">${row("more-audit", icon.shield(22), "Audit token", noAudit ? esc(noAudit) : `Check ${esc(t.symbol)} with GoPlus or CertiK`, !!noAudit)}</div>`,
   );
-  if (noAudit) sheet.querySelector("#more-audit")!.classList.add("muted-row");
   sheet.querySelector("#more-audit")!.addEventListener("click", () => {
-    if (noAudit) return toast(noAudit);
+    if (noAudit) return;
     void auditSheet(ctx, t.contract!, true); // replaces this sheet
   });
 }

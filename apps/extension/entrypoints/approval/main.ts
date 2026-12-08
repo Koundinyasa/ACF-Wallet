@@ -17,10 +17,23 @@ import { avatar, enterTo, formatAmount, icon, networkIcon, onClick, shortAddress
  * details (nonce, decoded data) only behind the Advanced details button.
  */
 document.body.classList.add("window");
+/** Shown as a tab (full-screen browser on macOS): keep the window's width, centred. */
+if (new URLSearchParams(location.search).get("tab") === "1") document.body.classList.add("tab");
 /** Shown inside the side panel (approval.html?panel=1) instead of its own window. */
 const inPanel = new URLSearchParams(location.search).get("panel") === "1";
 /** Done here: close the window, or take the side panel back to the wallet. */
-const done = () => (inPanel ? location.assign(PANEL_WALLET_URL) : window.close());
+const done = () => {
+  if (inPanel) return location.assign(PANEL_WALLET_URL);
+  // A tab (full-screen browser) is closed through the tabs API; window.close() can be ignored there.
+  if (document.body.classList.contains("tab")) {
+    void browser.tabs
+      .getCurrent()
+      .then((t) => (t?.id !== undefined ? browser.tabs.remove(t.id) : window.close()))
+      .catch(() => window.close());
+    return;
+  }
+  window.close();
+};
 const app = $("#app");
 
 const ADVANCED_KEY = "piks.approval.advanced";
@@ -408,7 +421,7 @@ function txView(v: View): Screen {
   let subtitle = "";
   let summary = "";
   if (approval) {
-    const amount = approval.unlimited ? "Unlimited" : formatAmount(formatUnits(BigInt(approval.amount), approval.token.decimals), approval.token.decimals);
+    const amount = approval.unlimited ? "Unlimited" : exactAmount(formatUnits(BigInt(approval.amount), approval.token.decimals));
     const revoke = !approval.unlimited && BigInt(approval.amount) === 0n;
     title = revoke ? "Remove permission" : "Spending cap request";
     subtitle = revoke ? "This site wants to remove permission to withdraw your tokens" : "This site wants permission to withdraw your tokens";
@@ -563,3 +576,10 @@ onWalletEvent((e) => {
   if (e.type === "approvalsChanged" || e.type === "approvalRequested" || e.type === "stateChanged") void render();
 });
 void render();
+
+/** A spending cap is shown exactly (grouped, every decimal): it's what the site may take. */
+function exactAmount(value: string): string {
+  const [int = "0", frac = ""] = value.split(".");
+  const cut = frac.replace(/0+$/, "");
+  return `${int.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${cut ? `.${cut}` : ""}`;
+}

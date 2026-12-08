@@ -138,7 +138,11 @@ export const shortAddress = (a: string) => (a && a.length > 14 ? `${a.slice(0, 7
  * groups thousands and keeps at most `maxDecimals` (trailing zeros dropped).
  * "9998.499960625" -> "9,998.4999", "0.0000001" -> "<0.0001"
  */
-export function formatAmount(value: string, maxDecimals = 4): string {
+/** Most decimals any amount shows (0.1234). Amounts are cut, never rounded up: a balance never looks bigger than it is. */
+export const DISPLAY_DECIMALS = 4;
+
+export function formatAmount(value: string, maxDecimals = DISPLAY_DECIMALS): string {
+  maxDecimals = Math.min(maxDecimals, DISPLAY_DECIMALS);
   const [intRaw = "0", frac = ""] = value.split(".");
   const neg = intRaw.startsWith("-");
   const int = (neg ? intRaw.slice(1) : intRaw).replace(/^0+(?=\d)/, "");
